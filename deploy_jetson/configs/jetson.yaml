@@ -1,0 +1,41 @@
+# Jetson Orin Nano 8 GB + A4tech FHD USB webcam (SG6 hardware report, 28 Oct 2026).
+# Paths are relative to deploy_jetson/. Any key left out uses the default in drowsy/config.py.
+
+camera:
+  source: "0"            # /dev/video0. The A4tech also creates /dev/video1 (usually a metadata node).
+  width: 640             # SG2 was tuned and timed at 640x480
+  height: 480
+  fps: 30
+  fourcc: MJPG
+  threaded: true
+
+landmarks:
+  model: models/face_landmarker.task
+  face_conf_min: 0.5     # SG1 Config A. SG2 found 0.2 keeps drivers wearing a niqab (results/occlusion)
+  tracking_confidence: 0.5
+  max_faces: 1           # SG1 module default is 3; 1 is faster with a single driver in view
+  driver_region: [0.0, 0.0, 1.0, 1.0]
+  delegate: cpu          # MediaPipe GPU delegate is untested on the Jetson
+
+sg2:
+  config: vendor/sg2/configs/primary.yaml     # Config G: adaptive EAR + CNN check. Backup: backup.yaml
+  cnn_model: models/eye_state_cnn_v2.onnx
+
+sg3:
+  pitch_down_sign: -1.0  # SG1's head pose reports head-down as negative pitch
+
+sg4:
+  config: vendor/sg4/config/sg4_default.json
+
+sg5:
+  method: hybrid         # SG5 primary. Backup: rules
+
+display:
+  enabled: auto
+  window_name: Driver drowsiness monitor
+  fullscreen: false
+  show_landmarks: true
+
+logging:
+  state_csv: null
+  records_jsonl: null

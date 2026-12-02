@@ -1,0 +1,8 @@
+# Development PC (x86-64 / macOS / Windows): pip OpenCV is fine here.
+numpy
+pyyaml
+opencv-python
+mediapipe
+onnxruntime
+pandas
+pytest
