@@ -42,3 +42,60 @@ def read_sg1_jsonl(path):
         for line in fh:
             if line.strip():
                 yield to_sg1_v1(json.loads(line))
+
+
+class ReplaySource:
+    """Frame source for ``run.py --replay``: recorded landmark records drawn as a schematic face.
+
+    Yields (frame_id, timestamp_ms, canvas) like FrameSource; the record for the
+    current frame is in ``self.record`` (fed to DrowsinessPipeline.process_sg1_record).
+    """
+
+    live = False
+    dropped = 0
+
+    def __init__(self, path, size=(640, 480), realtime=True):
+        import numpy as np
+
+        self._np = np
+        self.path = path
+        self.records = list(read_sg1_jsonl(path))
+        self.size = size
+        self.realtime = realtime
+        ts = [r["timestamp_ms"] for r in self.records[:31]]
+        self.nominal_fps = 1000.0 * (len(ts) - 1) / (ts[-1] - ts[0]) if len(ts) > 1 and ts[-1] > ts[0] else 30.0
+        self.record = None
+
+    def describe(self):
+        return f"replay {self.path.name if hasattr(self.path, 'name') else self.path} ({len(self.records)} records)"
+
+    def _canvas(self, rec):
+        import cv2
+
+        np = self._np
+        img = np.full((self.size[1], self.size[0], 3), 48, np.uint8)
+        face = rec["face"]
+        fb = face.get("face_box")
+        if face.get("face_detected") and fb:
+            c = (fb["x"] + fb["width"] // 2, fb["y"] + fb["height"] // 2)
+            cv2.ellipse(img, c, (fb["width"] // 2, fb["height"] // 2), 0, 0, 360, (95, 95, 95), -1, cv2.LINE_AA)
+        cv2.putText(img, "replay of recorded landmarks - no camera image", (20, 80),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (200, 200, 200), 1, cv2.LINE_AA)
+        return img
+
+    def __iter__(self):
+        import time
+
+        t_start, ts0 = time.monotonic(), None
+        for rec in self.records:
+            ts = rec["timestamp_ms"]
+            ts0 = ts if ts0 is None else ts0
+            if self.realtime:
+                wait = (ts - ts0) / 1000.0 - (time.monotonic() - t_start)
+                if wait > 0:
+                    time.sleep(wait)
+            self.record = rec
+            yield rec["frame_id"], ts, self._canvas(rec)
+
+    def close(self):
+        pass

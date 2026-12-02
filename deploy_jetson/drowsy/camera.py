@@ -6,6 +6,7 @@ Timestamps come from a monotonic clock at capture time; video files use
 frame_index / fps so replays are deterministic.
 """
 import os
+import platform
 import threading
 import time
 
@@ -28,7 +29,9 @@ def _open(source, width, height, fps, fourcc):
         return cv2.VideoCapture(s, cv2.CAP_GSTREAMER), "gstreamer"
     if s.isdigit() or s.startswith("/dev/video"):
         dev = int(s) if s.isdigit() else s
-        cap = cv2.VideoCapture(dev, cv2.CAP_V4L2) if os.name == "posix" else cv2.VideoCapture(dev)
+        # V4L2 only exists on Linux; macOS uses AVFoundation, Windows MSMF/DirectShow (CAP_ANY picks them)
+        backend = cv2.CAP_V4L2 if platform.system() == "Linux" else cv2.CAP_ANY
+        cap = cv2.VideoCapture(dev, backend)
         if fourcc:  # must be set before the size on most UVC cameras
             cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc))
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
@@ -52,6 +55,7 @@ class FrameSource:
             raise RuntimeError(f"could not open video source {source!r}{hint}")
         self.live = self.kind != "file"
         self.file_fps = self.cap.get(cv2.CAP_PROP_FPS) or 30.0
+        self.nominal_fps = self.file_fps if not self.live else float(fps)
         self.frame_id = 0
         self.dropped = 0
         self._stop = False

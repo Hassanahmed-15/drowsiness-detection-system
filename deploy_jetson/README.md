@@ -18,5 +18,6 @@ bash deploy_jetson/scripts/run.sh                 # start (q to quit)
 | `tests/` | integration tests and their data (SG2 sample + mock streams, no images) |
 | `models/` | downloaded models (not committed) |
 
-On a development PC: `pip install -r deploy_jetson/requirements-dev.txt`, `bash deploy_jetson/scripts/download_models.sh`,
-then `python3 deploy_jetson/run.py --source 0` (or a video file).
+On a Mac or other development PC (MediaPipe has macOS arm64 wheels; pip OpenCV is fine there): `pip install -r deploy_jetson/requirements-dev.txt`, `bash deploy_jetson/scripts/download_models.sh`,
+then `python3 deploy_jetson/run.py --source 0` (or a video file). macOS asks once for camera permission for the Terminal app.
+No camera: `python3 deploy_jetson/run.py --replay tests/data/mock_sg1_drowsy.jsonl` shows the alert on recorded landmarks.

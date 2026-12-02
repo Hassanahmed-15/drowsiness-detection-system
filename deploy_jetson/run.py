@@ -6,6 +6,8 @@
   python3 run.py --source csi                      # CSI camera (nvarguscamerasrc)
   python3 run.py --source clip.mp4 --no-display    # video file, headless
   python3 run.py --benchmark 600                   # 600 frames, then per-stage latency report
+  python3 run.py --replay tests/data/mock_sg1_drowsy.jsonl   # no camera: replay recorded landmarks
+  python3 run.py --source 0 --save demo.mp4        # also record what the window shows
 
 Keys in the window: q / Esc = quit, r = reset the session (new driver), f = toggle fullscreen.
 """
@@ -42,6 +44,9 @@ def parse_args():
     ap.add_argument("--report", help="write the benchmark report (JSON) to this file")
     ap.add_argument("--state-csv", help="log SG5 state changes to CSV (no images are saved)")
     ap.add_argument("--records", help="log every stage's per-frame output to JSONL")
+    ap.add_argument("--replay", help="replay recorded SG1 landmark records (JSONL) instead of a camera; "
+                                     "drawn as a schematic face (no images in the records)")
+    ap.add_argument("--save", help="save the displayed overlay to a video file (mp4)")
     return ap.parse_args()
 
 
@@ -107,9 +112,14 @@ def main():
         print("[run] no desktop display found: running headless (use the Jetson desktop or `export DISPLAY=:0`)",
               file=sys.stderr)
 
-    pipe = DrowsinessPipeline(cfg)
+    pipe = DrowsinessPipeline(cfg, with_landmarks=not args.replay)
     cam = cfg["camera"]
-    src = FrameSource(cam["source"], cam["width"], cam["height"], cam["fps"], cam["fourcc"], cam["threaded"])
+    if args.replay:
+        from drowsy.replay import ReplaySource
+
+        src = ReplaySource(resolve(args.replay), realtime=show)
+    else:
+        src = FrameSource(cam["source"], cam["width"], cam["height"], cam["fps"], cam["fourcc"], cam["threaded"])
     warmup_ms = pipe.sg4.config.warmup_ms
     src_desc = src.describe()
     print(f"[run] source {src_desc} | SG2 {pipe.sg2.config_name} (CNN {'on' if pipe.sg2_uses_cnn else 'off'}) | "
@@ -124,6 +134,8 @@ def main():
         state_writer.writerow(["frame_id", "timestamp_ms", "state", "drowsiness_score", "alarm_flag",
                                "perclos", "longest_closure_ms", "yawn_count"])
     records = open(resolve(records_path), "w") if records_path else None
+    writer = None
+    show_or_save = show or bool(args.save)
 
     stop = {"flag": False}
     signal.signal(signal.SIGINT, lambda *_: stop.update(flag=True))
@@ -138,7 +150,7 @@ def main():
             if stop["flag"]:
                 break
             t_first = ts if t_first is None else t_first
-            res = pipe.process(frame, fid, ts)
+            res = pipe.process_sg1_record(src.record) if args.replay else pipe.process(frame, fid, ts)
             now = time.perf_counter()
             fps = 1.0 / max(now - last_t, 1e-6) if n == 0 else 0.9 * fps + 0.1 / max(now - last_t, 1e-6)
             last_t = now
@@ -163,10 +175,19 @@ def main():
             if records:
                 records.write(json.dumps({k: res[k] for k in ("sg1", "sg2", "sg3", "sg4", "sg5", "ms")}) + "\n")
 
-            if win:
-                img = display.render(frame, res, fps, warmup_ms, ts - t_first, cfg["display"]["show_landmarks"],
-                                     extra=f"dropped {src.dropped}" if src.live else None)
-                key = win.show(img)
+            if show_or_save:
+                extra = "replay (recorded landmarks)" if args.replay else (f"dropped {src.dropped}" if src.live else None)
+                shown_fps = src.nominal_fps if args.replay and not show else fps
+                img = display.render(frame, res, shown_fps, warmup_ms, ts - t_first, cfg["display"]["show_landmarks"],
+                                     extra=extra)
+                if args.save:
+                    import cv2
+
+                    if writer is None:
+                        writer = cv2.VideoWriter(args.save, cv2.VideoWriter_fourcc(*"mp4v"),
+                                                 src.nominal_fps, (img.shape[1], img.shape[0]))
+                    writer.write(img)
+                key = win.show(img) if win else -1
                 if key in (ord("q"), 27):
                     break
                 if key == ord("r"):
@@ -178,7 +199,8 @@ def main():
 
                     cv2.setWindowProperty(win.name, cv2.WND_PROP_FULLSCREEN,
                                           cv2.WINDOW_FULLSCREEN if fullscreen else cv2.WINDOW_NORMAL)
-            elif not bench and n % 150 == 0:
+            if not win and not bench and n % 150 == 0:
+
                 print(f"[run] {n} frames, {fps:.1f} fps, landmarks {res['ms']['sg1']:.1f} ms", file=sys.stderr)
             if limit and n >= limit:
                 break
@@ -187,6 +209,8 @@ def main():
         pipe.close()
         if win:
             win.close()
+        if writer is not None:
+            writer.release()
         if state_csv:
             state_csv.close()
         if records:

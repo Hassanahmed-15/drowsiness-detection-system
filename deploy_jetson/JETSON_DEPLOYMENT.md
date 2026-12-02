@@ -119,6 +119,8 @@ What the screen shows:
 
 SG5's DROWSY rule (unchanged): PERCLOS ≥ 0.35, or a closure ≥ 1.5 s in the last 30 s, or a current closure ≥ 2 s, or ≥ 3 yawns in the window. Because SG4's window is 30 s, the alert stays on for up to 30 s after a long closure. That is the modules' design, not added smoothing.
 
+No camera? `python3 run.py --replay tests/data/mock_sg1_drowsy.jsonl` replays SG2's scripted drowsy driver (recorded landmarks, drawn as a schematic face): NORMAL, then WARNING after the 1.2 s closure (about 15 s), then DROWSINESS ALERT at about 32.5 s. Add `--save demo.mp4` to any run to record what the window shows.
+
 Other options: `--sg2-config vendor/sg2/configs/backup.yaml` (SG2 backup, no CNN), `--sg5-method rules` (SG5 backup), `--state-csv reports/states.csv` (state changes only, no images), `--records reports/frames.jsonl` (every stage's per-frame output). The system never saves camera images.
 
 ## 7. Performance
