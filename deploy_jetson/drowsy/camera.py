@@ -58,6 +58,8 @@ class FrameSource:
         self.nominal_fps = self.file_fps if not self.live else float(fps)
         self.frame_id = 0
         self.dropped = 0
+        self._t0 = time.monotonic()
+        self.last_capture_monotonic = None
         self._stop = False
         self._thread = None
         if self.live and threaded:
@@ -66,7 +68,6 @@ class FrameSource:
             self._ended = False
             self._thread = threading.Thread(target=self._reader, daemon=True)
             self._thread.start()
-        self._t0 = time.monotonic()
 
     def describe(self):
         w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -82,7 +83,8 @@ class FrameSource:
     def _reader(self):
         while not self._stop:
             ok, frame = self.cap.read()
-            ts = self._now_ms()
+            captured = time.monotonic()
+            ts = int((captured - self._t0) * 1000)
             with self._lock:
                 if not ok:
                     self._ended = True
@@ -90,7 +92,7 @@ class FrameSource:
                     return
                 if self._latest is not None:
                     self.dropped += 1
-                self._latest = (ts, frame)
+                self._latest = (ts, frame, captured)
                 self._lock.notify_all()
 
     def read(self, timeout_s=5.0):
@@ -101,12 +103,13 @@ class FrameSource:
                     self._lock.wait(timeout_s)
                 if self._latest is None:
                     return None
-                ts, frame = self._latest
+                ts, frame, self.last_capture_monotonic = self._latest
                 self._latest = None
         else:
             ok, frame = self.cap.read()
             if not ok:
                 return None
+            self.last_capture_monotonic = time.monotonic()
             ts = round(self.frame_id * 1000.0 / self.file_fps) if not self.live else self._now_ms()
         fid = self.frame_id
         self.frame_id += 1

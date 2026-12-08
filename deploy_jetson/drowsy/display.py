@@ -1,4 +1,4 @@
-"""On-screen view and alert. The alert is visual only (no sound / GPIO).
+"""On-screen view and alert. Hardware alerts are managed by the runner.
 
 The banner shows SG5's decision exactly as SG5 makes it (no smoothing added):
     DROWSY  -> red banner + flashing red border ("DROWSINESS ALERT")
@@ -20,6 +20,8 @@ FONT = cv2.FONT_HERSHEY_SIMPLEX
 def status(result, warmup_ms, elapsed_ms):
     """(banner text, colour, alarm) for one pipeline result."""
     d, t, face = result["sg5"], result["sg4"], result["sg1"]["face"]
+    if result.get("head_down", {}).get("alarm"):
+        return "HEAD DOWN ALERT", RED, True
     if d["decision_valid"]:
         if d["state"] == "DROWSY":
             return "DROWSINESS ALERT", RED, True
@@ -71,7 +73,11 @@ def render(frame, result, fps, warmup_ms, elapsed_ms, show_landmarks=True, extra
         cv2.rectangle(img, (0, 0), (w - 1, h - 1), RED, 14)
 
     # measurements
+    head = result.get("head_down", {})
     lines = [
+        f"Head down {_fmt(head.get('down_deg'), 1, ' deg')} | "
+        f"{head.get('duration_ms', 0):.0f} ms"
+        + ("  HEAD DOWN" if head.get("active") else ""),
         f"eyes {sg2['eye_state']}  EAR {_fmt(sg2['ear'], 3)} (thr {_fmt(sg2['threshold'], 3)})  "
         f"closed {sg2['closed_duration_ms']:.0f} ms",
         f"yawn p {_fmt(sg3['yawn_prob'])}  cues {','.join(sg3['cue_flags'] or []) or '-'}",

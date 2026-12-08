@@ -20,8 +20,11 @@ DEFAULTS = {
         "tracking_confidence": 0.5,
         "max_faces": 1,         # SG1 default is 3; see JETSON_DEPLOYMENT.md "max_faces"
         "driver_region": [0.0, 0.0, 1.0, 1.0],
-        "delegate": "cpu",      # "gpu" is untested on the Jetson
+        "delegate": "cpu",      # "gpu" requires a GPU-enabled build; run scripts/check_gpu.py
     },
+    "head_down": {"enabled": True, "pitch_down_sign": -1.0, "neutral_pitch_deg": 0.0,
+                  "enter_deg": 20.0, "exit_deg": 15.0, "hold_ms": 1000, "max_gap_ms": 500},
+    "gpio": {"enabled": False, "led_pin": 29, "buzzer_pin": 31},
     "sg2": {
         "config": "vendor/sg2/configs/primary.yaml",
         "cnn_model": "models/eye_state_cnn_v2.onnx",

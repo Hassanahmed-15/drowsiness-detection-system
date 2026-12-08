@@ -31,6 +31,8 @@ from drowsy.paths import resolve  # noqa: E402
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(HERE / "configs" / "jetson.yaml"))
+    ap.add_argument("--delegate", choices=["cpu", "gpu"], help="MediaPipe delegate; no silent fallback")
+    ap.add_argument("--gpio", action="store_true", help="enable physical LED/buzzer (also during replay)")
     ap.add_argument("--source", help="override camera.source (0, /dev/video0, csi, csi:1, GStreamer string, file)")
     ap.add_argument("--width", type=int)
     ap.add_argument("--height", type=int)
@@ -64,13 +66,12 @@ def percentile(values, q):
 
 
 def benchmark_report(samples, wall_s, n_frames, src_desc, dropped, cfg):
-    from drowsy.pipeline import STAGES
-
     rep = {"device": (Path("/proc/device-tree/model").read_text(errors="ignore").strip("\x00\n")
                       if Path("/proc/device-tree/model").exists() else platform.platform()),
            "python": platform.python_version(), "source": src_desc, "frames_measured": n_frames,
            "camera_frames_dropped": dropped, "end_to_end_fps": round(n_frames / wall_s, 2) if wall_s else 0,
            "max_faces": cfg["landmarks"]["max_faces"], "delegate": cfg["landmarks"]["delegate"],
+           "gpio_enabled": cfg["gpio"]["enabled"],
            "sg2_config": cfg["sg2"]["config"], "sg5_method": cfg["sg5"]["method"], "stages_ms": {}}
     try:
         import cv2, mediapipe, numpy, onnxruntime  # noqa: E401
@@ -78,16 +79,21 @@ def benchmark_report(samples, wall_s, n_frames, src_desc, dropped, cfg):
                            "numpy": numpy.__version__, "onnxruntime": onnxruntime.__version__}
     except Exception:  # noqa: BLE001
         pass
-    for s in (*STAGES, "total"):
-        vals = [m[s] for m in samples]
+    for s in sorted(set().union(*(m.keys() for m in samples))):
+        vals = [m[s] for m in samples if s in m]
         rep["stages_ms"][s] = {"mean": round(sum(vals) / len(vals), 3), "p50": round(percentile(vals, 50), 3),
-                               "p95": round(percentile(vals, 95), 3), "max": round(max(vals), 3)}
+                               "p95": round(percentile(vals, 95), 3), "p99": round(percentile(vals, 99), 3), "max": round(max(vals), 3)}
+    rep["timing_scope"] = "Host wall-clock timings. capture_to_gpio starts after OpenCV read; excludes sensor/USB buffering and physical buzzer response. Replay excludes camera and MediaPipe."
     return rep
 
 
 def main():
     args = parse_args()
     over = {"camera": {}, "sg2": {}, "sg5": {}, "display": {}}
+    if args.delegate:
+        over["landmarks"] = {"delegate": args.delegate}
+    if args.gpio:
+        over["gpio"] = {"enabled": True}
     if args.source is not None:
         over["camera"]["source"] = args.source
     if args.width:
@@ -145,10 +151,18 @@ def main():
     limit = args.max_frames or (warm + bench if bench else 0)
     samples, fps, last_t, last_state, n, t_bench0, t_first = [], 0.0, time.perf_counter(), "unset", 0, None, None
     fullscreen = cfg["display"]["fullscreen"]
+    from drowsy.gpio_alert import GPIOAlert
+    gpio = None
+    t_loop_end = time.perf_counter()
+    dropped_start = src.dropped
+    t_bench_end = None
     try:
+        gpio = GPIOAlert(**cfg["gpio"])
         for fid, ts, frame in src:
             if stop["flag"]:
                 break
+            t_frame = time.perf_counter()
+            capture_wait_ms = (t_frame - t_loop_end) * 1000
             t_first = ts if t_first is None else t_first
             res = pipe.process_sg1_record(src.record) if args.replay else pipe.process(frame, fid, ts)
             now = time.perf_counter()
@@ -156,11 +170,15 @@ def main():
             last_t = now
             n += 1
             if bench and n == warm + 1:
-                t_bench0 = now - res["ms"]["total"] / 1000.0
-            if bench and n > warm:
-                samples.append(res["ms"])
+                t_bench0 = t_loop_end
+                dropped_start = src.dropped
 
             d = res["sg5"]
+            t_gpio = time.perf_counter()
+            gpio.update(d)
+            res["ms"]["gpio"] = (time.perf_counter() - t_gpio) * 1000
+            if not args.replay and src.live and src.last_capture_monotonic is not None:
+                res["ms"]["capture_to_gpio"] = (time.monotonic() - src.last_capture_monotonic) * 1000
             state = d["state"] if d["decision_valid"] else None
             if state != last_state:
                 if state_writer:
@@ -172,8 +190,7 @@ def main():
                     print(f"[run] t={ts / 1000:7.1f}s frame {fid}: state -> {state}"
                           f"{'  *** DROWSINESS ALERT ***' if d['alarm_flag'] else ''}", file=sys.stderr)
                 last_state = state
-            if records:
-                records.write(json.dumps({k: res[k] for k in ("sg1", "sg2", "sg3", "sg4", "sg5", "ms")}) + "\n")
+            t_output = time.perf_counter()
 
             if show_or_save:
                 extra = "replay (recorded landmarks)" if args.replay else (f"dropped {src.dropped}" if src.live else None)
@@ -189,9 +206,10 @@ def main():
                     writer.write(img)
                 key = win.show(img) if win else -1
                 if key in (ord("q"), 27):
-                    break
+                    stop["flag"] = True
                 if key == ord("r"):
                     pipe.reset()
+                    gpio.update({})
                     last_state = "unset"
                 if key == ord("f"):
                     fullscreen = not fullscreen
@@ -202,9 +220,22 @@ def main():
             if not win and not bench and n % 150 == 0:
 
                 print(f"[run] {n} frames, {fps:.1f} fps, landmarks {res['ms']['sg1']:.1f} ms", file=sys.stderr)
-            if limit and n >= limit:
+            res["ms"]["display_and_save"] = (time.perf_counter() - t_output) * 1000
+            res["ms"]["capture_wait"] = capture_wait_ms
+            t_log = time.perf_counter()
+            if records:
+                records.write(json.dumps(res) + "\n")
+            res["ms"]["logging"] = (time.perf_counter() - t_log) * 1000
+            t_loop_end = time.perf_counter()
+            res["ms"]["loop"] = (t_loop_end - t_frame) * 1000 + capture_wait_ms
+            if bench and n > warm:
+                samples.append(dict(res["ms"]))
+                t_bench_end = t_loop_end
+            if stop["flag"] or (limit and n >= limit):
                 break
     finally:
+        if gpio is not None:
+            gpio.close()
         src.close()
         pipe.close()
         if win:
@@ -219,8 +250,8 @@ def main():
     if bench:
         if not samples:
             sys.exit("[run] benchmark: no frames measured (source too short?)")
-        rep = benchmark_report(samples, time.perf_counter() - t_bench0, len(samples), src_desc,
-                               src.dropped, cfg)
+        rep = benchmark_report(samples, t_bench_end - t_bench0, len(samples), src_desc,
+                               src.dropped - dropped_start, cfg)
         text = json.dumps(rep, indent=2)
         print(text)
         if args.report:

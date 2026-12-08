@@ -32,7 +32,11 @@ say "Virtual environment $DEPLOY/.venv (with system site-packages)"
 . .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements-jetson.txt
-pip install --no-deps "mediapipe==${MP_VERSION}"
+if [ -n "${MEDIAPIPE_WHEEL:-}" ]; then
+  pip install --no-deps --force-reinstall "$MEDIAPIPE_WHEEL"
+else
+  pip install --no-deps "mediapipe==${MP_VERSION}"
+fi
 # opencv-python/-contrib inside the venv would hide the system OpenCV: remove if something pulled it in
 pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless >/dev/null 2>&1 || true
 

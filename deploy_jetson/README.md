@@ -21,3 +21,6 @@ bash deploy_jetson/scripts/run.sh                 # start (q to quit)
 On a Mac or other development PC (MediaPipe has macOS arm64 wheels; pip OpenCV is fine there): `pip install -r deploy_jetson/requirements-dev.txt`, `bash deploy_jetson/scripts/download_models.sh`,
 then `python3 deploy_jetson/run.py --source 0` (or a video file). macOS asks once for camera permission for the Terminal app.
 No camera: `python3 deploy_jetson/run.py --replay tests/data/mock_sg1_drowsy.jsonl` shows the alert on recorded landmarks.
+
+GPU execution diagnostics, sustained head-down alerts, physical GPIO wiring and
+expanded latency tests are documented in [HARDWARE_AND_GPU.md](HARDWARE_AND_GPU.md).

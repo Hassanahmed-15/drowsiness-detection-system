@@ -10,6 +10,8 @@ give an 8-point MAR. The indices are the ones SG3's own front end uses
 (vendor/sg3/sg3/upstream_mediapipe.py, ``_MOUTH_PTS_IDX``). All V1 fields stay
 exactly as SG1 produces them.
 """
+import time
+
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
@@ -22,6 +24,9 @@ SG3_MOUTH_INNER_IDX = (78, 82, 13, 312, 308, 317, 14, 87)
 class LandmarkStage:
     def __init__(self, model_path, face_conf_min=0.5, tracking_confidence=0.5, max_faces=1,
                  driver_region=(0.0, 0.0, 1.0, 1.0), delegate="cpu"):
+        self.delegate = str(delegate).lower()
+        if self.delegate not in ("cpu", "gpu"):
+            raise ValueError("landmarks.delegate must be cpu or gpu")
         delegate = mp_python.BaseOptions.Delegate.GPU if str(delegate).lower() == "gpu" \
             else mp_python.BaseOptions.Delegate.CPU
         # Same options as SG1's create_detector(), with a configurable model path and delegate.
@@ -33,7 +38,12 @@ class LandmarkStage:
             min_face_presence_confidence=face_conf_min,
             min_tracking_confidence=tracking_confidence,
         )
-        self.detector = vision.FaceLandmarker.create_from_options(options)
+        try:
+            self.detector = vision.FaceLandmarker.create_from_options(options)
+        except Exception as exc:
+            raise RuntimeError(f"MediaPipe {self.delegate} initialization failed. "
+                               "Run scripts/check_gpu.py; GPU needs a compatible GPU-enabled "
+                               "MediaPipe wheel and NVIDIA EGL/GLES. No CPU fallback was used.") from exc
         self.region = tuple(driver_region)
         self._last_ts = None
 
@@ -43,8 +53,19 @@ class LandmarkStage:
         if self._last_ts is not None and ts <= self._last_ts:  # VIDEO mode needs increasing timestamps
             ts = self._last_ts + 1
         self._last_ts = ts
-        result = self.detector.detect_for_video(sg1.to_mp_image(frame_bgr), ts)
+        t0 = time.perf_counter()
+        image = sg1.to_mp_image(frame_bgr)
+        t1 = time.perf_counter()
+        result = self.detector.detect_for_video(image, ts)
+        t2 = time.perf_counter()
         record, rois = sg1.build_sg1_packet(result, frame_bgr, frame_id, int(timestamp_ms), self.region)
+        # Keep pose separately: SG1 clears it when eye/mouth ROI validation fails.
+        record["head_pose_observation"] = None
+        if result.face_landmarks:
+            h, w = frame_bgr.shape[:2]
+            idx = sg1.select_driver_face(result, w, h, self.region)
+            if idx is not None:
+                record["head_pose_observation"] = sg1.estimate_head_pose(result.face_landmarks[idx], w, h)
         face = record["face"]
         face["mouth_inner_pts"] = None
         if face["face_valid"]:
@@ -53,6 +74,9 @@ class LandmarkStage:
             lm = result.face_landmarks[idx]
             face["mouth_inner_pts"] = [[round(lm[i].x * w, 2), round(lm[i].y * h, 2)]
                                        for i in SG3_MOUTH_INNER_IDX]
+        self.last_ms = {"sg1_preprocess": (t1 - t0) * 1000,
+                        "sg1_inference": (t2 - t1) * 1000,
+                        "sg1_postprocess": (time.perf_counter() - t2) * 1000}
         return record, rois
 
     def close(self):

@@ -39,3 +39,19 @@ display:
 logging:
   state_csv: null
   records_jsonl: null
+
+# Tune neutral_pitch_deg with an upright driver at the actual camera position.
+head_down:
+  enabled: true
+  pitch_down_sign: -1.0
+  neutral_pitch_deg: 0.0
+  enter_deg: 20.0
+  exit_deg: 15.0
+  hold_ms: 1000
+  max_gap_ms: 500
+
+# Physical header pin numbers, active-high transistor drivers; disabled until wired.
+gpio:
+  enabled: false
+  led_pin: 29
+  buzzer_pin: 31

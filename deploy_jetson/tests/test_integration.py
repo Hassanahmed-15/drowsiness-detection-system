@@ -210,4 +210,6 @@ def test_vendor_modules_are_unchanged_copies():
     assert rows
     for row in rows:
         rel, sha = row[1].strip().strip("`"), row[3].strip().strip("`")
+        if Path(rel).suffix == ".pyc":  # generated interpreter-specific cache, not vendored source
+            continue
         assert hashlib.sha256((DEPLOY / "vendor" / rel).read_bytes()).hexdigest()[:16] == sha, rel

@@ -8,6 +8,7 @@ from sg4 import SG4Config, TemporalAnalyzer
 from decision_rules import make_decision
 from hybrid_fusion import hybrid_decision
 
+from .head_down import HeadDownMonitor, apply_head_down
 from . import adapters
 from .paths import resolve
 
@@ -20,6 +21,7 @@ class DrowsinessPipeline:
 
     def __init__(self, cfg, with_landmarks=True):
         self.cfg = cfg
+        self.head_down = HeadDownMonitor(**cfg["head_down"])
         self.landmarks = None
         if with_landmarks:
             from .landmarks import LandmarkStage  # needs mediapipe
@@ -46,6 +48,7 @@ class DrowsinessPipeline:
                                  or self.sg2.classifier.name == "cnn")
 
     def reset(self):
+        self.head_down.reset()
         self.sg2.reset()
         self.sg4.reset()
 
@@ -54,6 +57,7 @@ class DrowsinessPipeline:
         t0 = time.perf_counter()
         sg1_record, _rois = self.landmarks.process(frame_bgr, frame_id, timestamp_ms)
         ms = {"sg1": 1000 * (time.perf_counter() - t0)}
+        ms.update(self.landmarks.last_ms)
         return self._downstream(sg1_record, frame_bgr, ms)
 
     def process_sg1_record(self, sg1_record, frame_bgr=None):
@@ -78,11 +82,15 @@ class DrowsinessPipeline:
         ms["sg4"] = 1000 * (time.perf_counter() - t)
 
         t = time.perf_counter()
-        sg5_out = self.sg5(sg4_out)
+        pose = sg1_record.get("head_pose_observation")
+        if pose is None and face["face_valid"]:
+            pose = face["head_pose"]
+        head_down = self.head_down.update(pose, sg1_record["timestamp_ms"])
+        sg5_out = apply_head_down(self.sg5(sg4_out), head_down)
         ms["sg5"] = 1000 * (time.perf_counter() - t)
         ms["total"] = sum(ms[s] for s in STAGES)
         return {"sg1": sg1_record, "sg2": to_jsonable(sg2_rec), "sg3": sg3_block,
-                "sg4": sg4_out, "sg5": sg5_out, "ms": ms}
+                "sg4": sg4_out, "sg5": sg5_out, "head_down": head_down, "ms": ms}
 
     def close(self):
         if self.landmarks is not None:
