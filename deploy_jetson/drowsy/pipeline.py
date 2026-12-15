@@ -34,7 +34,8 @@ class DrowsinessPipeline:
                 raise FileNotFoundError(f"face landmarker model not found: {model} "
                                         f"(run scripts/download_models.sh)")
             self.landmarks = LandmarkStage(model, lm["face_conf_min"], lm["tracking_confidence"],
-                                           lm["max_faces"], lm["driver_region"], lm["delegate"])
+                                           lm["max_faces"], lm["driver_region"], lm["delegate"],
+                                           lm["input_format"], lm["input_scale"])
 
         sg2_cfg = load_sg2_config(resolve(cfg["sg2"]["config"]))
         if "model_path" in sg2_cfg["classifier"] and cfg["sg2"].get("cnn_model"):

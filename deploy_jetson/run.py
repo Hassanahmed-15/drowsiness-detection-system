@@ -42,6 +42,7 @@ def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(HERE / "configs" / "jetson.yaml"))
     ap.add_argument("--delegate", choices=["cpu", "gpu"], help="MediaPipe delegate; no silent fallback")
+    ap.add_argument("--input-scale", type=float, help="override landmarks.input_scale (e.g. 0.75)")
     ap.add_argument("--gpio", action="store_true", help="enable the GPIO alarm output (also during replay)")
     ap.add_argument("--gpio-mode", choices=["steady", "toggle"], help="override gpio.mode")
     ap.add_argument("--source", help="override camera.source (0, /dev/video0, csi, csi:1, GStreamer string, file)")
@@ -87,6 +88,7 @@ def benchmark_report(samples, wall_s, n_frames, src_desc, dropped, cfg, extra):
            "python": platform.python_version(), "source": src_desc, "frames_measured": n_frames,
            "camera_frames_dropped": dropped, "end_to_end_fps": round(n_frames / wall_s, 2) if wall_s else 0,
            "max_faces": cfg["landmarks"]["max_faces"], "delegate": cfg["landmarks"]["delegate"],
+           "input_scale": cfg["landmarks"]["input_scale"],
            "gpio_enabled": cfg["gpio"]["enabled"],
            "sg2_config": cfg["sg2"]["config"], "sg5_method": cfg["sg5"]["method"], "stages_ms": {}}
     rep.update(extra)
@@ -154,8 +156,11 @@ class Mailbox:
 def main():
     args = parse_args()
     over = {"camera": {}, "sg2": {}, "sg5": {}, "display": {}, "gpio": {}}
+    over["landmarks"] = {}
     if args.delegate:
-        over["landmarks"] = {"delegate": args.delegate}
+        over["landmarks"]["delegate"] = args.delegate
+    if args.input_scale:
+        over["landmarks"]["input_scale"] = args.input_scale
     if args.gpio:
         over["gpio"]["enabled"] = True
     if args.gpio_mode:
@@ -201,7 +206,9 @@ def main():
     src_desc = src.describe()
     g = cfg["gpio"]
     gpio_desc = (f"GPIO pin {g.get('led_pin') or g['pin']} {g['mode']}" if g["enabled"] else "GPIO off")
-    print(f"[run] source {src_desc} | SG1 delegate {cfg['landmarks']['delegate']} | "
+    lm = cfg["landmarks"]
+    scale = f" x{lm['input_scale']:g}" if lm["input_scale"] != 1 else ""
+    print(f"[run] source {src_desc} | SG1 delegate {lm['delegate']}{scale} | "
           f"SG2 {pipe.sg2.config_name} (CNN {'on' if pipe.sg2_uses_cnn else 'off'}) | "
           f"SG5 {cfg['sg5']['method']} | display {'on' if show else 'off'} | {gpio_desc}", file=sys.stderr)
 

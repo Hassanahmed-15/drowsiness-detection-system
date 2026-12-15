@@ -24,6 +24,8 @@ DEFAULTS = {
         "max_faces": 1,         # SG1 default is 3; see JETSON_DEPLOYMENT.md "max_faces"
         "driver_region": [0.0, 0.0, 1.0, 1.0],
         "delegate": "cpu",      # "gpu" requires a GPU-enabled build; run scripts/check_gpu.py
+        "input_format": "auto", # auto = RGBA for the GPU (no extra conversion), RGB for the CPU
+        "input_scale": 1.0,     # < 1 = smaller image for MediaPipe only (HARDWARE_AND_GPU.md section 5)
     },
     "head_down": {"enabled": True, "pitch_down_sign": -1.0, "neutral_pitch_deg": 0.0,
                   "enter_deg": 20.0, "exit_deg": 15.0, "hold_ms": 1000, "max_gap_ms": 500},

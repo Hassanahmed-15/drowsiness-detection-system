@@ -207,6 +207,8 @@ added up, and a UVC webcam in dim light can itself fall to exactly 15 fps. The c
 | Processing and display on separate threads | `run.py` | The processing thread (MediaPipe → SG1-SG5 → GPIO) no longer waits for drawing and `imshow`; the window shows the newest result. Frame time becomes the slowest stage instead of the sum of all stages |
 | Camera keeps its frame rate in dim light | `drowsy/camera.py`, `camera.fixed_framerate` | Sets the UVC control `exposure_dynamic_framerate=0` (or `exposure_auto_priority=0` on older kernels) with `v4l2-ctl`, so auto-exposure cannot halve the frame rate. Needs `sudo apt install v4l-utils`; the result is printed in the start-up line |
 | GPU delegate in the Jetson config | `configs/jetson.yaml` | `landmarks.delegate: gpu`, since `scripts/check_gpu.py` passed on the board |
+| RGBA input for the GPU | `drowsy/landmarks.py`, `landmarks.input_format: auto` | MediaPipe's GPU path works on 4-channel images; it now gets RGBA directly instead of converting RGB on the CPU every frame. Landmarks are identical (measured: 0.00 px difference) |
+| Optional smaller MediaPipe input | `landmarks.input_scale` / `--input-scale` | Shrinks only the image given to MediaPipe (0.5 = a quarter of the pixels to convert and upload). SG1 still uses the full frame for pixel positions and eye/mouth crops. Off by default (1.0) |
 | No duplicate SG1 work | `drowsy/landmarks.py` | The driver face is found once per frame instead of twice, and SG1's head pose is reused instead of running `solvePnP` a second time |
 | OpenCV threads capped | `performance.opencv_threads: 2` | OpenCV's thread pool no longer competes with MediaPipe, the camera and display threads |
 | Cheaper overlay | `drowsy/display.py` | No frame copy and no float conversion when darkening the text strip |
@@ -230,7 +232,26 @@ Read the report like this:
 | `camera_fps` about 15 | the camera | more light on the driver's face; check the start-up line says `exposure_dynamic_framerate=0`; confirm `fourcc MJPG` (YUYV at 640x480 is often limited to 15 fps over USB 2) |
 | `camera_fps` about 30, `end_to_end_fps` about 15, `stages_ms.sg1` about 60 | MediaPipe | check `tegrastats` shows GR3D activity; compare `--delegate cpu` (XNNPACK on the 6 Arm cores is sometimes as fast as the GPU for this small model because of the CPU→GPU image upload) and keep the faster one |
 | `end_to_end_fps` near `camera_fps` but the window looks slow | display only | `display_and_save_ms` in the report; this no longer slows detection or the GPIO alarm |
+| `stages_ms.sg1_preprocess` or `sg1_inference` high with the GPU delegate | image conversion / upload | try `--input-scale 0.75`, then `0.5`, and keep the smallest that still gives the same alerts on your recordings (see the accuracy table below) |
 | `stages_ms.sg2` high on closed-eye frames | SG2 CNN check | it only runs when EAR already says closed; leave it on the CPU |
+
+Accuracy cost of `input_scale`, measured on a 360-frame face clip (MediaPipe CPU, macOS),
+compared with the full 640x480 input:
+
+| `input_scale` | Landmark difference | EAR difference | Head-tilt difference | Alerts on the test clip |
+| --- | --- | --- | --- | --- |
+| 1.0 (default) | reference | reference | reference | reference |
+| 0.75 (480x360) | 0.24 px | 0.0018 | 0.03 deg | identical |
+| 0.5 (320x240) | 0.73 px | 0.0026 | 0.05 deg | identical |
+
+SG2's closed-eye EAR threshold is about 0.13, so these differences are small, but check
+blink/closure detection on real driver recordings before using a smaller scale. On the
+CPU delegate a smaller input does not save time (the model cost stays the same); the
+saving is only in the GPU path's image conversion and upload.
+
+The processing rate can never be higher than the camera's frame rate. If MediaPipe is
+fast enough and the camera lists 60 fps at 640x480 (`v4l2-ctl --list-formats-ext`), set
+`camera.fps: 60`.
 
 `end_to_end_fps` is now the processing rate, which is what the drowsiness timers and
 the GPIO alarm run at; `frames_not_displayed` counts results the window skipped because a

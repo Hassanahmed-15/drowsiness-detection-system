@@ -253,3 +253,20 @@ def test_gpu_request_is_explicit_and_failure_does_not_fallback(monkeypatch):
     assert 'GPU disabled' in str(error.value.__cause__)
     with pytest.raises(ValueError, match='cpu or gpu'):
         landmarks.LandmarkStage('unused.task', delegate='gup')
+
+
+def test_landmark_input_format_and_scale(monkeypatch):
+    pytest.importorskip('mediapipe')
+    import numpy as np
+    from drowsy import landmarks
+    monkeypatch.setattr(landmarks.vision.FaceLandmarker, 'create_from_options', lambda options: object())
+    gpu = landmarks.LandmarkStage('unused.task', delegate='gpu')
+    cpu = landmarks.LandmarkStage('unused.task', delegate='cpu')
+    assert gpu.rgba and not cpu.rgba                  # auto: RGBA only for the GPU
+    frame = np.zeros((480, 640, 3), np.uint8)
+    assert gpu._mp_image(frame).image_format == landmarks.mp.ImageFormat.SRGBA
+    small = landmarks.LandmarkStage('unused.task', input_scale=0.5)._mp_image(frame)
+    assert (small.width, small.height) == (320, 240)
+    for bad in (dict(input_format='bgr'), dict(input_scale=0.1), dict(input_scale=1.5)):
+        with pytest.raises(ValueError):
+            landmarks.LandmarkStage('unused.task', **bad)
