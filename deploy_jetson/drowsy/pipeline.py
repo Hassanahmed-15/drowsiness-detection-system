@@ -9,6 +9,7 @@ from decision_rules import make_decision
 from hybrid_fusion import hybrid_decision
 
 from .head_down import HeadDownMonitor, apply_head_down
+from .head_tilt import HeadTiltMonitor, apply_head_tilt, roll_from_face_block
 from . import adapters
 from .paths import resolve
 
@@ -22,6 +23,7 @@ class DrowsinessPipeline:
     def __init__(self, cfg, with_landmarks=True):
         self.cfg = cfg
         self.head_down = HeadDownMonitor(**cfg["head_down"])
+        self.head_tilt = HeadTiltMonitor(**cfg["head_tilt"])
         self.landmarks = None
         if with_landmarks:
             from .landmarks import LandmarkStage  # needs mediapipe
@@ -49,6 +51,7 @@ class DrowsinessPipeline:
 
     def reset(self):
         self.head_down.reset()
+        self.head_tilt.reset()
         self.sg2.reset()
         self.sg4.reset()
 
@@ -86,11 +89,18 @@ class DrowsinessPipeline:
         if pose is None and face["face_valid"]:
             pose = face["head_pose"]
         head_down = self.head_down.update(pose, sg1_record["timestamp_ms"])
-        sg5_out = apply_head_down(self.sg5(sg4_out), head_down)
+        # Live frames carry the roll measured on the landmarks (also when SG1 marks the face
+        # invalid); recorded/replayed records fall back to SG1's eye points.
+        roll = sg1_record.get("head_roll_observation")
+        if roll is None:
+            roll = roll_from_face_block(face)
+        head_tilt = self.head_tilt.update(roll, sg1_record["timestamp_ms"])
+        sg5_out = apply_head_tilt(apply_head_down(self.sg5(sg4_out), head_down), head_tilt)
         ms["sg5"] = 1000 * (time.perf_counter() - t)
         ms["total"] = sum(ms[s] for s in STAGES)
         return {"sg1": sg1_record, "sg2": to_jsonable(sg2_rec), "sg3": sg3_block,
-                "sg4": sg4_out, "sg5": sg5_out, "head_down": head_down, "ms": ms}
+                "sg4": sg4_out, "sg5": sg5_out, "head_down": head_down, "head_tilt": head_tilt,
+                "ms": ms}
 
     def close(self):
         if self.landmarks is not None:

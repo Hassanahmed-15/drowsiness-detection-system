@@ -181,7 +181,9 @@ def test_full_pipeline_on_blank_frames_reports_no_face():
     pytest.importorskip("mediapipe")
     if not resolve("models/face_landmarker.task").exists():
         pytest.skip("models not downloaded (scripts/download_models.sh)")
-    pipe = DrowsinessPipeline(config.load(DEPLOY / "configs" / "jetson.yaml"))
+    # jetson.yaml asks for the GPU delegate (board only); this test checks the wiring on any PC
+    pipe = DrowsinessPipeline(config.load(DEPLOY / "configs" / "jetson.yaml",
+                                          overrides={"landmarks": {"delegate": "cpu"}}))
     try:
         frame = np.full((480, 640, 3), 90, np.uint8)
         for i in range(5):

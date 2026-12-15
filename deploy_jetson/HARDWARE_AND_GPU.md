@@ -1,4 +1,4 @@
-# Orin Nano GPU, head-down detection, and alerts
+# Orin Nano GPU, frame rate, head-down/head-tilt detection, and alerts
 
 Target: user-confirmed Jetson Orin Nano 8 GB, JetPack 7.2.1, 3.3 V buzzer/LED.
 The original installer and requirements target JetPack 6 / Python 3.10. Do not assume
@@ -75,50 +75,99 @@ camera position. `pitch_down_sign: -1` follows SG1's tested synthetic convention
 verify the overlay angle increases when the real driver tilts down. Reset (`r`) clears
 the timer, not the configured neutral angle. Vendor modules remain unchanged.
 
-## 3. Circuit: two low-side MOSFET switches
+## 2b. Head-tilt (roll) alarm
 
-Use physical **BOARD** numbers on the Orin Nano developer kit's J12 40-pin header.
-For a third-party carrier, verify its header mapping first. Power down before wiring.
-The GPIO signals are 3.3 V; never put 5 V on them.
+A dozing driver's head often falls sideways towards a shoulder instead of straight
+down, which the pitch-based head-down monitor does not see. `drowsy/head_tilt.py`
+measures the tilt as the angle of the line through the two outer eye corners
+(MediaPipe landmarks 33 and 263). That is the visible tilt itself, so it does not
+depend on SG1's approximate solvePnP camera model, and turning or nodding the head
+hardly changes it. It is measured on every frame with a detected face, also when SG1
+marks the face invalid (for example a hand over the mouth); replayed recordings use
+the first point of SG1's eye points, which are the same two corners.
 
-Parts: two N-channel logic-level MOSFETs with RDS(on) specified at 2.5 V gate drive
-(e.g. AO3400A on suitable breakouts; check the actual G/D/S pinout), two 1 kOhm gate
-resistors, two 100 kOhm gate-to-source pulldowns, one 330 Ohm LED resistor, an active
-3.3 V buzzer, and a flyback diode for a magnetic buzzer. These circuits assume a bare
-LED and a two-terminal active buzzer; a passive buzzer requires PWM and is not supported
-by this on/off driver. A module with an input pin needs its own input specification.
+Defaults (`head_tilt:` in `configs/jetson.yaml`): alarm when the head stays tilted more
+than 25 degrees to either side for 1.5 s; the timer resets below 18 degrees, after a gap
+of more than 0.5 s, or when no face is found. The overlay shows the signed angle, the
+side (left/right shoulder, for an unmirrored camera) and the duration; the banner shows
+HEAD TILT ALERT, SG5 logs `alarm_type: HEAD_TILT`, and the GPIO output switches on.
+If SG5 already raised an alarm (e.g. eye closure), its alarm type is kept.
+
+Calibrate `neutral_roll_deg` with the driver sitting upright at the real camera position
+if the camera is not mounted level. The thresholds are starting values: check them on
+labelled recordings, because leaning to look in a mirror also tilts the head.
+
+## 3. Circuit: one GPIO pin, one MOSFET, LED + buzzer
+
+One header pin switches one low-side N-channel MOSFET. The LED (with its resistor) and
+the active buzzer are wired **in parallel** as the MOSFET's load, so the pin turns both
+on together. Use physical **BOARD** numbers on the Orin Nano developer kit's J12 40-pin
+header (default pin 29). For a third-party carrier, verify its header mapping first.
+Power down before wiring. The GPIO signal is 3.3 V; never put 5 V on it.
+
+Parts: one N-channel logic-level MOSFET with RDS(on) specified at 2.5 V gate drive
+(e.g. AO3400A on a breakout; check its actual G/D/S pinout), a 1 kOhm gate resistor, a
+100 kOhm gate-to-source pulldown, a 330 Ohm LED resistor, an active buzzer rated for the
+load supply (3.3 V or 5 V), and a flyback diode (e.g. 1N4148) for a magnetic buzzer.
+A passive buzzer needs a PWM tone and is not supported by this on/off output.
+
+```
+ load supply +V (3.3 V or 5 V) ──┬────────────────┬──────────┐
+                                 │                │          │
+                               330 Ω        active buzzer   diode (cathode to +V,
+                                 │           +        −      magnetic buzzer only)
+                                LED          │        │      │
+                                 │           │        │      │
+                                 └───────────┴────────┴──────┘
+                                             │
+                                             D (drain)
+ J12 pin 29 ── 1 kΩ ──┬──────────────── G   Q1  AO3400A
+                      │                      S (source)
+                   100 kΩ                    │
+                      │                      │
+ J12 pin 6 (GND) ─────┴──────────────────────┴──── load supply GND
+```
 
 | Connection | Wiring |
 | --- | --- |
-| Ground | J12 pin 6 to both MOSFET sources and supply ground |
-| LED control | J12 pin 29 through 1 kOhm to Q1 gate; 100 kOhm from gate to source |
-| LED load | 3.3 V supply to 330 Ohm resistor to LED anode; LED cathode to Q1 drain |
-| Buzzer control | J12 pin 31 through 1 kOhm to Q2 gate; 100 kOhm from gate to source |
-| Buzzer load | 3.3 V supply to buzzer +; buzzer − to Q2 drain |
-| Magnetic buzzer diode | Across buzzer: cathode/striped end to +3.3 V, anode to Q2 drain |
+| Gate | J12 pin 29 through 1 kOhm to Q1 gate; 100 kOhm from gate to source (keeps it off at boot) |
+| Ground | J12 pin 6 to Q1 source and to the load supply ground |
+| LED branch | +V to 330 Ohm to LED anode; LED cathode to Q1 drain |
+| Buzzer branch | +V to buzzer +; buzzer − to Q1 drain |
+| Magnetic buzzer diode | Across the buzzer: cathode/striped end to +V, anode to Q1 drain |
 
-Use a regulated 3.3 V load supply rated for the buzzer current, sharing ground with
-J12 pin 6. Do not connect the external supply's positive output to a Jetson power pin.
-The board's J12 pin 1 is an alternative 3.3 V source only after checking total load
-against the carrier power budget. GPIO pins carry only the MOSFET gate signal.
-For an LED assembly with a built-in resistor, follow its rated supply specification.
+Total load current (LED about 5-10 mA + buzzer about 15-30 mA) is far below the MOSFET's
+rating. Take +V from a regulated supply rated for that current, sharing ground with J12
+pin 6. J12 pin 2/4 (5 V) or pin 1 (3.3 V) can power this small load after checking the
+carrier power budget; never connect an external supply's positive output to a Jetson power pin.
 
 Install `Jetson.GPIO` in the runtime environment and follow NVIDIA's GPIO group/udev
-setup. Configure pins 29 and 31 as GPIO outputs in the board's pinmux; the Python
-library cannot always perform this configuration. Keep pinmux warnings visible.
+setup. Configure the pin as a GPIO output in the board's pinmux; the Python library
+cannot always do this. Keep pinmux warnings visible.
 See [NVIDIA Jetson.GPIO](https://github.com/NVIDIA/jetson-gpio) and
 [Orin Nano hardware layout and carrier specification](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/latest/hardware_layout.html).
 
 ```bash
 python -m pip install Jetson.GPIO
-python scripts/test_gpio.py --seconds 1
-python run.py --delegate gpu --gpio
+python scripts/test_gpio.py --seconds 1                      # steady on for 1 s
+python scripts/test_gpio.py --mode toggle --seconds 3        # beeps/flashes at 2 Hz
+python run.py --delegate gpu --gpio                          # live, alarm drives pin 29
 ```
 
-Both outputs turn on for a valid alarm, off otherwise, and off on normal exit,
-Ctrl-C or handled exceptions. Hard kills/power faults cannot guarantee Python cleanup.
-The pulldowns keep gates low when GPIOs are not driven. GPIO remains disabled by default;
-`--gpio` explicitly enables it, including during replay.
+Behaviour (`gpio:` in `configs/jetson.yaml`, enable with `--gpio`):
+
+| Setting | Meaning |
+| --- | --- |
+| `pin: 29` | BOARD pin driving the MOSFET gate (7, 15, 29, 31, 32 or 33) |
+| `mode: toggle` | during an alarm the pin toggles at `toggle_hz` (2 Hz: 0.25 s on / 0.25 s off), so the buzzer beeps and the LED flashes; a small ticker thread keeps the rhythm independent of the camera frame rate. `steady` keeps it on for the whole alarm |
+| `trigger: alarm` | on when SG5 raises an alarm: DROWSY from eyes/yawns, HEAD_DOWN or HEAD_TILT. `warning` also switches on for WARNING |
+| `active_high: true` | set `false` only for an inverted driver stage |
+
+The output is LOW at start, LOW whenever there is no valid alarm, LOW on reset (`r`),
+on normal exit, Ctrl-C and handled exceptions. The pin is set by the processing thread
+straight after SG5, so drawing the window never delays it. Hard kills and power faults
+cannot run Python cleanup; the 100 kOhm pulldown keeps the MOSFET off when the pin is not
+driven. Older configs with `led_pin` + `buzzer_pin` still work (both pins follow the alarm).
 
 ## 4. Latency test
 
@@ -131,8 +180,9 @@ python run.py --delegate cpu --source 0 --no-display --gpio --benchmark 600 --re
 ```
 
 Each report excludes 30 warm-up frames and gives mean/p50/p95/p99/max host wall-clock
-latency for SG1–SG5, SG1 preprocessing/inference/postprocessing, pipeline total, capture wait, GPIO update, display/save, JSONL logging,
-and full loop. Live sources also report `capture_to_gpio`, from completion of OpenCV
+latency for SG1–SG5, SG1 preprocessing/inference/postprocessing, pipeline total, capture wait, GPIO update, JSONL logging
+and the processing loop, plus `display_and_save_ms` (timed separately on the display thread),
+`camera_fps` and `frames_not_displayed`. Live sources also report `capture_to_gpio`, from completion of OpenCV
 capture to completion of the GPIO update, including application queue time. Measured
 FPS excludes shutdown. Dropped frames cover the measurement interval.
 
@@ -143,5 +193,52 @@ JSONL records themselves omit their own logging/full-loop timing; the benchmark 
 contains those timings. Camera exposure, driver/USB buffers, actual display scanout,
 and physical buzzer/LED response require external measurement. A logic analyser or
 oscilloscope can measure GPIO transition; a photodiode/microphone can measure physical
-response. The 1000 ms head-down hold is an intentional detection delay, separate from
-processing latency. Replay runs do not measure MediaPipe or camera performance.
+response. The 1000 ms head-down and 1500 ms head-tilt holds are intentional detection delays,
+separate from processing latency. Replay runs do not measure MediaPipe or camera performance.
+
+## 5. Frame rate: from 15 fps towards the camera's 30 fps
+
+At 15 fps every frame takes about 66 ms. The old main loop ran capture hand-off,
+MediaPipe, SG1-SG5, drawing and `imshow` one after another on one thread, so their times
+added up, and a UVC webcam in dim light can itself fall to exactly 15 fps. The changes:
+
+| Change | Where | Effect |
+| --- | --- | --- |
+| Processing and display on separate threads | `run.py` | The processing thread (MediaPipe → SG1-SG5 → GPIO) no longer waits for drawing and `imshow`; the window shows the newest result. Frame time becomes the slowest stage instead of the sum of all stages |
+| Camera keeps its frame rate in dim light | `drowsy/camera.py`, `camera.fixed_framerate` | Sets the UVC control `exposure_dynamic_framerate=0` (or `exposure_auto_priority=0` on older kernels) with `v4l2-ctl`, so auto-exposure cannot halve the frame rate. Needs `sudo apt install v4l-utils`; the result is printed in the start-up line |
+| GPU delegate in the Jetson config | `configs/jetson.yaml` | `landmarks.delegate: gpu`, since `scripts/check_gpu.py` passed on the board |
+| No duplicate SG1 work | `drowsy/landmarks.py` | The driver face is found once per frame instead of twice, and SG1's head pose is reused instead of running `solvePnP` a second time |
+| OpenCV threads capped | `performance.opencv_threads: 2` | OpenCV's thread pool no longer competes with MediaPipe, the camera and display threads |
+| Cheaper overlay | `drowsy/display.py` | No frame copy and no float conversion when darkening the text strip |
+
+None of this changes a detection result: the same frames give the same SG1-SG5 output.
+These changes have **not been timed on the Jetson yet**. Measure on the board:
+
+```bash
+sudo apt install v4l-utils
+sudo bash scripts/jetson_performance.sh --apply        # MAXN SUPER + jetson_clocks
+v4l2-ctl -d /dev/video0 --list-formats-ext             # MJPG 640x480 30 fps must be listed
+python run.py --source 0 --benchmark 600 --report bench-display.json            # with the window
+python run.py --source 0 --no-display --benchmark 600 --report bench-headless.json
+sudo tegrastats --interval 500                         # in a second terminal: GR3D_FREQ = GPU load
+```
+
+Read the report like this:
+
+| What the report shows | Bottleneck | What to do |
+| --- | --- | --- |
+| `camera_fps` about 15 | the camera | more light on the driver's face; check the start-up line says `exposure_dynamic_framerate=0`; confirm `fourcc MJPG` (YUYV at 640x480 is often limited to 15 fps over USB 2) |
+| `camera_fps` about 30, `end_to_end_fps` about 15, `stages_ms.sg1` about 60 | MediaPipe | check `tegrastats` shows GR3D activity; compare `--delegate cpu` (XNNPACK on the 6 Arm cores is sometimes as fast as the GPU for this small model because of the CPU→GPU image upload) and keep the faster one |
+| `end_to_end_fps` near `camera_fps` but the window looks slow | display only | `display_and_save_ms` in the report; this no longer slows detection or the GPIO alarm |
+| `stages_ms.sg2` high on closed-eye frames | SG2 CNN check | it only runs when EAR already says closed; leave it on the CPU |
+
+`end_to_end_fps` is now the processing rate, which is what the drowsiness timers and
+the GPIO alarm run at; `frames_not_displayed` counts results the window skipped because a
+newer one was ready.
+
+Optional, untested: decode MJPEG with the Jetson's hardware decoder instead of the CPU by
+passing a GStreamer pipeline as the source (needs JetPack's OpenCV, which has GStreamer):
+
+```bash
+python run.py --source "v4l2src device=/dev/video0 io-mode=2 ! image/jpeg,width=640,height=480,framerate=30/1 ! nvv4l2decoder mjpeg=1 ! nvvidconv ! video/x-raw,format=BGRx ! videoconvert ! video/x-raw,format=BGR ! appsink drop=1 max-buffers=1"
+```

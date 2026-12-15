@@ -7,10 +7,36 @@ frame_index / fps so replays are deterministic.
 """
 import os
 import platform
+import re
+import subprocess
 import threading
 import time
 
 import cv2
+
+# UVC control that lets the camera lengthen exposure past one frame period in dim light,
+# which silently drops a 30 fps webcam to 15 fps. Kernel 5.x+ name first, then the old name.
+_DYNAMIC_FPS_CTRLS = ("exposure_dynamic_framerate", "exposure_auto_priority")
+
+
+def fix_v4l2_framerate(device):
+    """Switch off the camera's dynamic frame rate (Linux USB/V4L2 only). Returns a status note."""
+    if platform.system() != "Linux":
+        return "fixed_framerate: not Linux, skipped"
+    path = device if str(device).startswith("/dev/") else f"/dev/video{device}"
+    try:
+        ctrls = subprocess.run(["v4l2-ctl", "-d", path, "--list-ctrls"], capture_output=True,
+                               text=True, timeout=3).stdout
+    except FileNotFoundError:
+        return "fixed_framerate: v4l2-ctl not found (sudo apt install v4l-utils)"
+    except subprocess.TimeoutExpired:
+        return "fixed_framerate: v4l2-ctl timed out"
+    for name in _DYNAMIC_FPS_CTRLS:
+        if re.search(rf"^\s*{name}\b", ctrls, re.M):
+            r = subprocess.run(["v4l2-ctl", "-d", path, "-c", f"{name}=0"], capture_output=True,
+                               text=True, timeout=3)
+            return f"{name}=0" if r.returncode == 0 else f"{name} not set: {r.stderr.strip()}"
+    return "fixed_framerate: camera has no dynamic-framerate control"
 
 
 def csi_pipeline(sensor_id=0, width=1280, height=720, fps=30):
@@ -47,12 +73,16 @@ def _open(source, width, height, fps, fourcc):
 class FrameSource:
     """Iterate (frame_id, timestamp_ms, frame). ``kind`` is usb | csi | gstreamer | file."""
 
-    def __init__(self, source, width=640, height=480, fps=30, fourcc="MJPG", threaded=True):
+    def __init__(self, source, width=640, height=480, fps=30, fourcc="MJPG", threaded=True,
+                 fixed_framerate=True):
         self.cap, self.kind = _open(source, width, height, fps, fourcc)
         if not self.cap.isOpened():
             hint = " (check `ls /dev/video*`, permissions (video group), or try --source 1)" \
                 if self.kind == "usb" else ""
             raise RuntimeError(f"could not open video source {source!r}{hint}")
+        self.note = fix_v4l2_framerate(source) if self.kind == "usb" and fixed_framerate else None
+        self.capture_fps = 0.0          # frames per second the camera actually delivers
+        self._last_capture = None
         self.live = self.kind != "file"
         self.file_fps = self.cap.get(cv2.CAP_PROP_FPS) or 30.0
         self.nominal_fps = self.file_fps if not self.live else float(fps)
@@ -75,15 +105,23 @@ class FrameSource:
         f = self.cap.get(cv2.CAP_PROP_FPS)
         cc = int(self.cap.get(cv2.CAP_PROP_FOURCC))
         fourcc = "".join(chr((cc >> 8 * i) & 0xFF) for i in range(4)) if cc > 0 else "?"
-        return f"{self.kind} {w}x{h} @ {f:.1f} fps, fourcc {fourcc}"
+        note = f", {self.note}" if self.note else ""
+        return f"{self.kind} {w}x{h} @ {f:.1f} fps, fourcc {fourcc}{note}"
 
     def _now_ms(self):
         return int((time.monotonic() - self._t0) * 1000)
+
+    def _measure(self, captured):
+        if self._last_capture is not None:
+            rate = 1.0 / max(captured - self._last_capture, 1e-6)
+            self.capture_fps = rate if self.capture_fps == 0 else 0.9 * self.capture_fps + 0.1 * rate
+        self._last_capture = captured
 
     def _reader(self):
         while not self._stop:
             ok, frame = self.cap.read()
             captured = time.monotonic()
+            self._measure(captured)
             ts = int((captured - self._t0) * 1000)
             with self._lock:
                 if not ok:
@@ -110,6 +148,7 @@ class FrameSource:
             if not ok:
                 return None
             self.last_capture_monotonic = time.monotonic()
+            self._measure(self.last_capture_monotonic)
             ts = round(self.frame_id * 1000.0 / self.file_fps) if not self.live else self._now_ms()
         fid = self.frame_id
         self.frame_id += 1

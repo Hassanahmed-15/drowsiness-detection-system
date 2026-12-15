@@ -17,6 +17,8 @@ from mediapipe.tasks.python import vision
 
 import Sg1_Pipeline as sg1
 
+from .head_tilt import eye_line_roll
+
 # SG3 8-point inner-lip order: p1 left corner, p2-p4 upper lip, p5 right corner, p6-p8 lower lip
 SG3_MOUTH_INNER_IDX = (78, 82, 13, 312, 308, 317, 14, 87)
 
@@ -59,21 +61,24 @@ class LandmarkStage:
         result = self.detector.detect_for_video(image, ts)
         t2 = time.perf_counter()
         record, rois = sg1.build_sg1_packet(result, frame_bgr, frame_id, int(timestamp_ms), self.region)
-        # Keep pose separately: SG1 clears it when eye/mouth ROI validation fails.
-        record["head_pose_observation"] = None
-        if result.face_landmarks:
-            h, w = frame_bgr.shape[:2]
-            idx = sg1.select_driver_face(result, w, h, self.region)
-            if idx is not None:
-                record["head_pose_observation"] = sg1.estimate_head_pose(result.face_landmarks[idx], w, h)
         face = record["face"]
         face["mouth_inner_pts"] = None
-        if face["face_valid"]:
+        # Keep pose and roll separately: SG1 clears its head_pose when eye/mouth ROI validation fails.
+        record["head_pose_observation"] = None
+        record["head_roll_observation"] = None
+        if result.face_landmarks:
             h, w = frame_bgr.shape[:2]
-            idx = sg1.select_driver_face(result, w, h, self.region)  # same face SG1 picked
-            lm = result.face_landmarks[idx]
-            face["mouth_inner_pts"] = [[round(lm[i].x * w, 2), round(lm[i].y * h, 2)]
-                                       for i in SG3_MOUTH_INNER_IDX]
+            idx = sg1.select_driver_face(result, w, h, self.region)  # the face SG1 picked
+            if idx is not None:
+                lm = result.face_landmarks[idx]
+                # SG1 already ran solvePnP on these landmarks for a valid face; reuse it.
+                record["head_pose_observation"] = (face["head_pose"] if face["face_valid"]
+                                                   else sg1.estimate_head_pose(lm, w, h))
+                record["head_roll_observation"] = eye_line_roll(
+                    (lm[33].x * w, lm[33].y * h), (lm[263].x * w, lm[263].y * h))
+                if face["face_valid"]:
+                    face["mouth_inner_pts"] = [[round(lm[i].x * w, 2), round(lm[i].y * h, 2)]
+                                               for i in SG3_MOUTH_INNER_IDX]
         self.last_ms = {"sg1_preprocess": (t1 - t0) * 1000,
                         "sg1_inference": (t2 - t1) * 1000,
                         "sg1_postprocess": (time.perf_counter() - t2) * 1000}

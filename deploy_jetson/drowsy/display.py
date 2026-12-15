@@ -22,6 +22,8 @@ def status(result, warmup_ms, elapsed_ms):
     d, t, face = result["sg5"], result["sg4"], result["sg1"]["face"]
     if result.get("head_down", {}).get("alarm"):
         return "HEAD DOWN ALERT", RED, True
+    if result.get("head_tilt", {}).get("alarm"):
+        return "HEAD TILT ALERT", RED, True
     if d["decision_valid"]:
         if d["state"] == "DROWSY":
             return "DROWSINESS ALERT", RED, True
@@ -44,9 +46,14 @@ def _fmt(v, nd=2, unit=""):
     return "-" if v is None else f"{v:.{nd}f}{unit}"
 
 
-def render(frame, result, fps, warmup_ms, elapsed_ms, show_landmarks=True, extra=None):
-    """Draw the overlay in place on a copy of the frame and return it."""
-    img = frame.copy()
+def render(frame, result, fps, warmup_ms, elapsed_ms, show_landmarks=True, extra=None, copy=True,
+           gpio_on=None):
+    """Draw the overlay and return the image (on a copy of the frame unless copy=False).
+
+    ``fps`` is a number, or a dict like {"cam": 30.0, "proc": 29.5, "show": 30.0}.
+    ``gpio_on`` is the alarm output level (None = GPIO disabled).
+    """
+    img = frame.copy() if copy else frame
     h, w = img.shape[:2]
     face, sg2, sg3, sg4 = result["sg1"]["face"], result["sg2"], result["sg3"], result["sg4"]
     text, colour, alarm = status(result, warmup_ms, elapsed_ms)
@@ -74,23 +81,30 @@ def render(frame, result, fps, warmup_ms, elapsed_ms, show_landmarks=True, extra
 
     # measurements
     head = result.get("head_down", {})
+    tilt = result.get("head_tilt", {})
+    if isinstance(fps, dict):
+        rate = "  ".join(f"{k} {v:4.1f}" for k, v in fps.items() if v) + " fps"
+    else:
+        rate = f"{fps:4.1f} fps"
+    gpio = "" if gpio_on is None else ("  GPIO ON" if gpio_on else "  GPIO off")
     lines = [
-        f"Head down {_fmt(head.get('down_deg'), 1, ' deg')} | "
-        f"{head.get('duration_ms', 0):.0f} ms"
-        + ("  HEAD DOWN" if head.get("active") else ""),
+        f"Head down {_fmt(head.get('down_deg'), 1, ' deg')} | {head.get('duration_ms', 0):.0f} ms"
+        + ("  HEAD DOWN" if head.get("active") else "") + gpio,
+        f"Head tilt {_fmt(tilt.get('tilt_deg'), 1, ' deg')}" + (f" ({tilt['side']})" if tilt.get("side") else "")
+        + f" | {tilt.get('duration_ms', 0):.0f} ms" + ("  HEAD TILT" if tilt.get("active") else ""),
         f"eyes {sg2['eye_state']}  EAR {_fmt(sg2['ear'], 3)} (thr {_fmt(sg2['threshold'], 3)})  "
         f"closed {sg2['closed_duration_ms']:.0f} ms",
         f"yawn p {_fmt(sg3['yawn_prob'])}  cues {','.join(sg3['cue_flags'] or []) or '-'}",
         f"PERCLOS {_fmt(sg4['perclos'])}  longest {_fmt(sg4['longest_closure_ms'], 0, ' ms')}  "
         f"yawns {sg4['yawn_count'] if sg4['yawn_count'] is not None else '-'}  "
         f"score {_fmt(result['sg5']['drowsiness_score'])}",
-        f"{fps:4.1f} fps | landmarks {result['ms']['sg1']:.1f} ms | rest "
+        f"{rate} | landmarks {result['ms']['sg1']:.1f} ms | rest "
         f"{result['ms']['total'] - result['ms']['sg1']:.2f} ms" + (f" | {extra}" if extra else ""),
     ]
     y = h - 12 - 22 * (len(lines) - 1)
     top = y - 20
-    strip = img[top:h].astype(np.float32)
-    img[top:h] = (strip * 0.35).astype(np.uint8)  # darken behind the text for legibility
+    # darken behind the text for legibility (one C call, no float copy of the strip)
+    img[top:h] = cv2.convertScaleAbs(img[top:h], alpha=0.35)
     for line in lines:
         _text(img, line, (10, y))
         y += 22
@@ -107,6 +121,10 @@ class Window:
     def show(self, img):
         """Show a frame; returns the key pressed (or -1)."""
         cv2.imshow(self.name, img)
+        return cv2.waitKey(1) & 0xFF
+
+    def poll(self):
+        """Handle window events without a new image; returns the key pressed (or -1)."""
         return cv2.waitKey(1) & 0xFF
 
     def close(self):

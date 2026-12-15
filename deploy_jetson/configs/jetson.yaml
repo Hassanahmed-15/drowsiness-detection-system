@@ -8,6 +8,7 @@ camera:
   fps: 30
   fourcc: MJPG
   threaded: true
+  fixed_framerate: true  # stop the webcam dropping to 15 fps in dim light (needs v4l-utils)
 
 landmarks:
   model: models/face_landmarker.task
@@ -15,7 +16,7 @@ landmarks:
   tracking_confidence: 0.5
   max_faces: 1           # SG1 module default is 3; 1 is faster with a single driver in view
   driver_region: [0.0, 0.0, 1.0, 1.0]
-  delegate: cpu          # MediaPipe GPU delegate is untested on the Jetson
+  delegate: gpu          # gpu-check.json passed on the board (scripts/check_gpu.py); cpu = XNNPACK
 
 sg2:
   config: vendor/sg2/configs/primary.yaml     # Config G: adaptive EAR + CNN check. Backup: backup.yaml
@@ -40,6 +41,9 @@ logging:
   state_csv: null
   records_jsonl: null
 
+performance:
+  opencv_threads: 2      # leave the other cores to MediaPipe, the camera and display threads
+
 # Tune neutral_pitch_deg with an upright driver at the actual camera position.
 head_down:
   enabled: true
@@ -50,8 +54,22 @@ head_down:
   hold_ms: 1000
   max_gap_ms: 500
 
-# Physical header pin numbers, active-high transistor drivers; disabled until wired.
+# Sideways head tilt (roll), measured from the line through the outer eye corners.
+# Tune neutral_roll_deg with an upright driver if the camera is not level.
+head_tilt:
+  enabled: true
+  neutral_roll_deg: 0.0
+  enter_deg: 25.0
+  exit_deg: 18.0
+  hold_ms: 1500
+  max_gap_ms: 500
+
+# One GPIO pin (physical BOARD number) drives one N-channel MOSFET; the LED and the
+# active buzzer are both its load (HARDWARE_AND_GPU.md section 3). Enable with --gpio.
 gpio:
   enabled: false
-  led_pin: 29
-  buzzer_pin: 31
+  pin: 29
+  mode: toggle           # toggle = beep/flash at toggle_hz during an alarm; steady = on the whole time
+  toggle_hz: 2.0
+  trigger: alarm         # alarm = DROWSY (incl. head down / head tilt); warning = also on WARNING
+  active_high: true

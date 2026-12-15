@@ -13,6 +13,9 @@ DEFAULTS = {
         "fps": 30,
         "fourcc": "MJPG",       # USB webcams deliver 640x480@30 reliably only as MJPG
         "threaded": True,       # live sources: always process the newest frame, drop stale ones
+        # USB (V4L2) cameras halve their frame rate in dim light by lengthening exposure
+        # ("exposure dynamic framerate"). true = switch that off so the camera keeps its fps.
+        "fixed_framerate": True,
     },
     "landmarks": {
         "model": "models/face_landmarker.task",
@@ -24,7 +27,11 @@ DEFAULTS = {
     },
     "head_down": {"enabled": True, "pitch_down_sign": -1.0, "neutral_pitch_deg": 0.0,
                   "enter_deg": 20.0, "exit_deg": 15.0, "hold_ms": 1000, "max_gap_ms": 500},
-    "gpio": {"enabled": False, "led_pin": 29, "buzzer_pin": 31},
+    "head_tilt": {"enabled": True, "neutral_roll_deg": 0.0, "enter_deg": 25.0, "exit_deg": 18.0,
+                  "hold_ms": 1500, "max_gap_ms": 500},
+    # One GPIO pin drives one MOSFET; the LED and buzzer are both its load (HARDWARE_AND_GPU.md).
+    "gpio": {"enabled": False, "pin": 29, "extra_pins": [], "mode": "toggle", "toggle_hz": 2.0,
+             "trigger": "alarm", "active_high": True},
     "sg2": {
         "config": "vendor/sg2/configs/primary.yaml",
         "cnn_model": "models/eye_state_cnn_v2.onnx",
@@ -40,6 +47,11 @@ DEFAULTS = {
         "window_name": "Driver drowsiness monitor",
         "fullscreen": False,
         "show_landmarks": True,
+    },
+    "performance": {
+        # OpenCV's own thread pool competes with MediaPipe, the camera thread and the display
+        # thread for the Orin Nano's 6 cores; 2 is plenty for this pipeline's small images.
+        "opencv_threads": 2,
     },
     "logging": {
         "state_csv": None,          # CSV of state changes (no images are ever saved)

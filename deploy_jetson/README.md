@@ -22,5 +22,6 @@ On a Mac or other development PC (MediaPipe has macOS arm64 wheels; pip OpenCV i
 then `python3 deploy_jetson/run.py --source 0` (or a video file). macOS asks once for camera permission for the Terminal app.
 No camera: `python3 deploy_jetson/run.py --replay tests/data/mock_sg1_drowsy.jsonl` shows the alert on recorded landmarks.
 
-GPU execution diagnostics, sustained head-down alerts, physical GPIO wiring and
-expanded latency tests are documented in [HARDWARE_AND_GPU.md](HARDWARE_AND_GPU.md).
+GPU execution diagnostics, sustained head-down and head-tilt alerts, the GPIO alarm
+output (one pin toggling a MOSFET for the LED + buzzer), frame-rate tuning and expanded
+latency tests are documented in [HARDWARE_AND_GPU.md](HARDWARE_AND_GPU.md).
