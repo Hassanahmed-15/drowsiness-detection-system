@@ -45,6 +45,7 @@ def parse_args():
     ap.add_argument("--input-scale", type=float, help="override landmarks.input_scale (e.g. 0.75)")
     ap.add_argument("--gpio", action="store_true", help="enable the GPIO alarm output (also during replay)")
     ap.add_argument("--gpio-mode", choices=["steady", "toggle"], help="override gpio.mode")
+    ap.add_argument("--toggle-hz", type=float, help="LED blink speed in Hz (default 8)")
     ap.add_argument("--source", help="override camera.source (0, /dev/video0, csi, csi:1, GStreamer string, file)")
     ap.add_argument("--width", type=int)
     ap.add_argument("--height", type=int)
@@ -165,6 +166,8 @@ def main():
         over["gpio"]["enabled"] = True
     if args.gpio_mode:
         over["gpio"]["mode"] = args.gpio_mode
+    if args.toggle_hz:
+        over["gpio"]["toggle_hz"] = args.toggle_hz
     if args.source is not None:
         over["camera"]["source"] = args.source
     if args.width:
@@ -210,7 +213,8 @@ def main():
     warmup_ms = pipe.sg4.config.warmup_ms
     src_desc = src.describe()
     g = cfg["gpio"]
-    gpio_desc = (f"GPIO pin {g.get('led_pin') or g['pin']} {g['mode']}" if g["enabled"] else "GPIO off")
+    blink = f" {g['toggle_hz']:g} Hz" if g["mode"] == "toggle" else ""
+    gpio_desc = (f"GPIO pin {g.get('led_pin') or g['pin']} {g['mode']}{blink}" if g["enabled"] else "GPIO off")
     lm = cfg["landmarks"]
     scale = f" x{lm['input_scale']:g}" if lm["input_scale"] != 1 else ""
     print(f"[run] source {src_desc} | SG1 delegate {lm['delegate']}{scale} | "

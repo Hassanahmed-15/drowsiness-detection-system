@@ -47,8 +47,8 @@ class GPIOAlert:
         self._thread = None
         if mode not in ("steady", "toggle"):
             raise ValueError("gpio.mode must be steady or toggle")
-        if mode == "toggle" and not 0.2 <= self.toggle_hz <= 10:
-            raise ValueError("gpio.toggle_hz must be between 0.2 and 10")
+        if mode == "toggle" and not 0.2 <= self.toggle_hz <= 20:
+            raise ValueError("gpio.toggle_hz must be between 0.2 and 20")
         if trigger not in ("alarm", "warning"):
             raise ValueError("gpio.trigger must be alarm or warning")
         if not enabled:
@@ -110,7 +110,7 @@ class GPIOAlert:
             return self._write(now)
 
     def _tick(self):
-        period = 1.0 / (20 * self.toggle_hz)   # 20 checks per cycle: edges within 1/40 of a cycle
+        period = min(0.02, 1.0 / (20 * self.toggle_hz))   # 20 checks per cycle, at least every 20 ms
         while not self._stop.wait(period):
             with self._lock:
                 if self.gpio is None:

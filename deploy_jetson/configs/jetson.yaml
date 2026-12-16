@@ -77,6 +77,6 @@ gpio:
   enabled: false
   pin: 29
   mode: toggle           # toggle = beep/flash at toggle_hz during an alarm; steady = on the whole time
-  toggle_hz: 4.0         # fast blink: 0.125 s on / 0.125 s off
+  toggle_hz: 8.0         # fast blink: 0.06 s on / 0.06 s off (allowed 0.2-20)
   trigger: alarm         # alarm = DROWSY (incl. head down / head tilt); warning = also on WARNING
   active_high: true

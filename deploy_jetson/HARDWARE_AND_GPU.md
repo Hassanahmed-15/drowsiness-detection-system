@@ -187,7 +187,7 @@ See [NVIDIA Jetson.GPIO](https://github.com/NVIDIA/jetson-gpio) and
 ```bash
 python -m pip install Jetson.GPIO
 python scripts/test_gpio.py --seconds 1                      # steady on for 1 s
-python scripts/test_gpio.py --mode toggle --toggle-hz 4 --seconds 3   # flashes at 4 Hz
+python scripts/test_gpio.py --mode toggle --seconds 3       # flashes at 8 Hz
 python run.py --delegate gpu --gpio                          # live, alarm drives pin 29
 ```
 
@@ -196,7 +196,7 @@ Behaviour (`gpio:` in `configs/jetson.yaml`, enable with `--gpio`):
 | Setting | Meaning |
 | --- | --- |
 | `pin: 29` | BOARD pin driving the MOSFET gate (7, 15, 29, 31, 32 or 33) |
-| `mode: toggle` | during an alarm the pin toggles at `toggle_hz` (4 Hz: 0.125 s on / 0.125 s off), so the buzzer beeps and the LED flashes; a small ticker thread keeps the rhythm independent of the camera frame rate. `steady` keeps it on for the whole alarm |
+| `mode: toggle` | during an alarm the pin toggles at `toggle_hz` (default 8 Hz: 0.06 s on / 0.06 s off; change with `--toggle-hz`), so the buzzer beeps and the LED flashes; a small ticker thread keeps the rhythm independent of the camera frame rate. `steady` keeps it on for the whole alarm |
 | `trigger: alarm` | on when SG5 raises an alarm: DROWSY from eyes/yawns, HEAD_DOWN or HEAD_TILT. `warning` also switches on for WARNING |
 | `active_high: true` | set `false` only for an inverted driver stage |
 

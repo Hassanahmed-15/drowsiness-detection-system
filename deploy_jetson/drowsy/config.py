@@ -34,7 +34,7 @@ DEFAULTS = {
     # One GPIO pin drives one MOSFET; the LED and buzzer are both its load (HARDWARE_AND_GPU.md).
     # an alert returns to NORMAL after this many seconds of alert behaviour (0 = wait for SG4's window)
     "recovery": {"release_after_s": 12.0},
-    "gpio": {"enabled": False, "pin": 29, "extra_pins": [], "mode": "toggle", "toggle_hz": 4.0,
+    "gpio": {"enabled": False, "pin": 29, "extra_pins": [], "mode": "toggle", "toggle_hz": 8.0,
              "trigger": "alarm", "active_high": True},
     "sg2": {
         "config": "vendor/sg2/configs/primary.yaml",
