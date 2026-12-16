@@ -270,3 +270,120 @@ def test_landmark_input_format_and_scale(monkeypatch):
     for bad in (dict(input_format='bgr'), dict(input_scale=0.1), dict(input_scale=1.5)):
         with pytest.raises(ValueError):
             landmarks.LandmarkStage('unused.task', **bad)
+
+
+def test_gpio_hides_only_the_dev_mem_pinmux_warning():
+    import warnings
+    class WarnGPIO(FakeGPIO):
+        def setup(self, pin, direction, initial):
+            warnings.warn('Could not open /dev/mem for pinmux check. If you want pinmux checks, ...', UserWarning)
+            warnings.warn('some other GPIO warning', UserWarning)
+            super().setup(pin, direction, initial)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter('always')
+        GPIOAlert(enabled=True, mode='steady', gpio=WarnGPIO()).close()
+    assert [str(w.message) for w in seen] == ['some other GPIO warning']
+
+
+# ------------------------------------------------------------ countdown to NORMAL
+def _drowsy_pipeline():
+    from drowsy import config
+    from drowsy.pipeline import DrowsinessPipeline
+    from drowsy.replay import read_sg1_jsonl
+    from drowsy.paths import resolve
+    p = DrowsinessPipeline(config.load(overrides={'sg2': {'config': 'vendor/sg2/configs/backup.yaml'}}),
+                           with_landmarks=False)
+    for r in read_sg1_jsonl(resolve('tests/data/mock_sg1_drowsy.jsonl')):
+        out = p.process_sg1_record(r)
+        if out['sg5']['alarm_flag']:
+            return p, out
+    raise AssertionError('mock drowsy stream never alarmed')
+
+
+def test_countdown_matches_what_really_happens():
+    from drowsy.recovery import ALERT_FRAME
+    from drowsy.recovery import seconds_to_normal
+    p, out = _drowsy_pipeline()
+    secs = seconds_to_normal(p.sg4, p.sg5, out['sg4']['timestamp_ms'])   # SG4-window part
+    assert out['recovery']['sg5_state'] == 'DROWSY' and secs is not None and 0 < secs <= 35
+    # now feed the REAL SG4/SG5 alert frames and see when it actually clears
+    t0 = t = out['sg4']['timestamp_ms']
+    while True:
+        t += 200
+        d = p.sg5(p.sg4.update(dict(ALERT_FRAME, frame_id=None, timestamp_ms=t)))
+        if d['decision_valid'] and d['state'] == 'NORMAL':
+            break
+        assert t - t0 < 40000
+    assert (t - t0) / 1000.0 == pytest.approx(secs, abs=0.21)
+    p.close()
+
+
+def test_countdown_does_not_touch_real_state_and_counts_down():
+    import copy
+    from drowsy.recovery import RecoveryTimer
+    p, out = _drowsy_pipeline()
+    before = copy.deepcopy(p.sg4.__dict__['_last_output'])
+    timer = RecoveryTimer(p.sg5, refresh_ms=500)
+    d = p.sg5(out['sg4'])
+    ts = out['sg4']['timestamp_ms']
+    a = timer.update(p.sg4, d, ts)
+    b = timer.update(p.sg4, d, ts + 300)          # no new simulation: just counts down
+    assert b == pytest.approx(a - 0.3, abs=1e-6)
+    assert p.sg4.__dict__['_last_output'] == before
+    assert timer.update(p.sg4, dict(d, state='NORMAL'), ts + 400) is None
+    p.close()
+
+
+def test_recovery_text_for_each_state():
+    from drowsy.display import recovery_text
+    assert recovery_text({'sg5_state': 'NORMAL', 'seconds_to_normal': None}) is None
+    assert recovery_text({'sg5_state': 'DROWSY', 'seconds_to_normal': 12.2})[0] == 'NORMAL IN 13 s'
+    assert recovery_text({'sg5_state': 'WARNING', 'seconds_to_normal': 4.0})[0] == 'NORMAL IN 4 s'
+    assert recovery_text({'sg5_state': 'DROWSY', 'seconds_to_normal': None})[0] == 'NORMAL IN >35 s'
+    assert recovery_text({'head_down': True, 'sg5_state': 'DROWSY'})[0] == 'RAISE YOUR HEAD'
+    assert recovery_text({'head_tilt': True, 'sg5_state': None})[0] == 'STRAIGHTEN YOUR HEAD'
+
+
+
+def test_alert_returns_to_normal_after_12_s_of_alert_behaviour():
+    from drowsy.replay import read_sg1_jsonl
+    from drowsy.paths import resolve
+    p, out = _drowsy_pipeline()
+    assert out['recovery']['seconds_to_normal'] <= 12.0
+    t0 = out['sg1']['timestamp_ms']
+    alert = list(read_sg1_jsonl(resolve('tests/data/mock_sg1_alert.jsonl')))
+    shown, cleared = [], None
+    for k, r in enumerate(alert):
+        r = dict(r, timestamp_ms=t0 + 33 * (k + 1), frame_id=100000 + k)
+        res = p.process_sg1_record(r)
+        if res['recovery']['seconds_to_normal'] is not None:
+            shown.append(res['recovery']['seconds_to_normal'])
+        if res['sg5']['decision_valid'] and res['sg5']['state'] == 'NORMAL':
+            cleared = (r['timestamp_ms'] - t0) / 1000.0
+            assert not res['sg5']['alarm_flag']
+            break
+    assert cleared is not None and 11.0 <= cleared <= 13.5
+    assert max(shown) <= 12.0 and shown == sorted(shown, reverse=True)   # only counts down
+    p.close()
+
+
+def test_alert_release_new_sign_restarts_and_zero_disables():
+    from drowsy.recovery import AlertRelease
+    drowsy = {'decision_valid': True, 'state': 'DROWSY', 'alarm_flag': True, 'alarm_type': 'DROWSINESS'}
+    open_eyes = {'eyes_valid': True, 'eyes_closed': False, 'yawn_prob': 0.1}
+    closed = {'eyes_valid': True, 'eyes_closed': True, 'yawn_prob': 0.1}
+    r = AlertRelease(release_after_s=12)
+    assert r.update(open_eyes, drowsy, 0)[1] == 12.0
+    assert r.update(open_eyes, drowsy, 6000)[1] == 6.0
+    for t in range(6100, 6800, 100):             # a 0.7 s closure = a new sign
+        r.update(closed, drowsy, t)
+    d, left = r.update(open_eyes, drowsy, 7000)
+    assert d['state'] == 'DROWSY' and left == pytest.approx(11.7)   # last closed frame at 6.7 s
+    d, left = r.update(open_eyes, drowsy, 18700)
+    assert d['state'] == 'NORMAL' and not d['alarm_flag'] and left is None
+    blink = AlertRelease(release_after_s=12)
+    blink.update(open_eyes, drowsy, 0)
+    blink.update(closed, drowsy, 200)            # 0.2 s blink is not a sign
+    assert blink.update(open_eyes, drowsy, 12000)[0]['state'] == 'NORMAL'
+    off = AlertRelease(release_after_s=0)
+    assert off.update(open_eyes, drowsy, 99999) == (drowsy, None)

@@ -46,6 +46,41 @@ def _fmt(v, nd=2, unit=""):
     return "-" if v is None else f"{v:.{nd}f}{unit}"
 
 
+def recovery_text(rec):
+    """(line 1, line 2, colour) for the top-right countdown, or None when the state is NORMAL."""
+    if not rec:
+        return None
+    if rec.get("head_down"):
+        return "RAISE YOUR HEAD", "alert clears when upright", RED
+    if rec.get("head_tilt"):
+        return "STRAIGHTEN YOUR HEAD", "alert clears when upright", RED
+    state = rec.get("sg5_state")
+    if state not in ("DROWSY", "WARNING"):
+        return None
+    colour = RED if state == "DROWSY" else AMBER
+    secs = rec.get("seconds_to_normal")
+    big = f"NORMAL IN {int(secs + 0.999)} s" if secs is not None else "NORMAL IN >35 s"
+    return big, "if eyes stay open", colour
+
+
+def _recovery_box(img, rec, top):
+    txt = recovery_text(rec)
+    if txt is None:
+        return
+    big, small, colour = txt
+    h, w = img.shape[:2]
+    scale = 0.75 if w >= 600 else 0.55
+    (bw, bh_), _ = cv2.getTextSize(big, cv2.FONT_HERSHEY_DUPLEX, scale, 2)
+    (sw, _), _ = cv2.getTextSize(small, FONT, 0.45, 1)
+    box_w, box_h = max(bw, sw) + 24, bh_ + 40
+    x1, y1 = w - box_w - 20, top + 12
+    roi = img[y1:y1 + box_h, x1:x1 + box_w]
+    img[y1:y1 + box_h, x1:x1 + box_w] = cv2.convertScaleAbs(roi, alpha=0.3)
+    cv2.rectangle(img, (x1, y1), (x1 + box_w, y1 + box_h), colour, 2)
+    cv2.putText(img, big, (x1 + 12, y1 + 10 + bh_), cv2.FONT_HERSHEY_DUPLEX, scale, WHITE, 2, cv2.LINE_AA)
+    cv2.putText(img, small, (x1 + 12, y1 + box_h - 9), FONT, 0.45, (220, 220, 220), 1, cv2.LINE_AA)
+
+
 def render(frame, result, fps, warmup_ms, elapsed_ms, show_landmarks=True, extra=None, copy=True,
            gpio_on=None):
     """Draw the overlay and return the image (on a copy of the frame unless copy=False).
@@ -78,6 +113,7 @@ def render(frame, result, fps, warmup_ms, elapsed_ms, show_landmarks=True, extra
     cv2.putText(img, text, ((w - tw) // 2, (bh + th) // 2), cv2.FONT_HERSHEY_DUPLEX, scale, WHITE, 2, cv2.LINE_AA)
     if alarm and int(time.monotonic() * 3) % 2 == 0:  # flashing border, 1.5 Hz
         cv2.rectangle(img, (0, 0), (w - 1, h - 1), RED, 14)
+    _recovery_box(img, result.get("recovery"), bh)
 
     # measurements
     head = result.get("head_down", {})

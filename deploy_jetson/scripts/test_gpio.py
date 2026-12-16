@@ -20,7 +20,7 @@ def main():
     ap.add_argument('--seconds', type=float, default=1)
     ap.add_argument('--pin', type=int, default=29, choices=SUPPORTED_PINS, help='physical BOARD pin')
     ap.add_argument('--mode', choices=('steady', 'toggle'), default='steady')
-    ap.add_argument('--toggle-hz', type=float, default=2.0)
+    ap.add_argument('--toggle-hz', type=float, default=4.0)
     args = ap.parse_args()
     if not 0 < args.seconds <= 5:
         ap.error('--seconds must be between 0 and 5')

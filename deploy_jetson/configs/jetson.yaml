@@ -66,12 +66,17 @@ head_tilt:
   hold_ms: 1500
   max_gap_ms: 500
 
+# An alert returns to NORMAL after this many seconds without a long eye closure or yawn
+# (detection itself still uses SG4's 30 s window). 0 = wait for the window to clear.
+recovery:
+  release_after_s: 12.0
+
 # One GPIO pin (physical BOARD number) drives one N-channel MOSFET; the LED and the
 # active buzzer are both its load (HARDWARE_AND_GPU.md section 3). Enable with --gpio.
 gpio:
   enabled: false
   pin: 29
   mode: toggle           # toggle = beep/flash at toggle_hz during an alarm; steady = on the whole time
-  toggle_hz: 2.0
+  toggle_hz: 4.0         # fast blink: 0.125 s on / 0.125 s off
   trigger: alarm         # alarm = DROWSY (incl. head down / head tilt); warning = also on WARNING
   active_high: true

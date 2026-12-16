@@ -10,6 +10,7 @@ from hybrid_fusion import hybrid_decision
 
 from .head_down import HeadDownMonitor, apply_head_down
 from .head_tilt import HeadTiltMonitor, apply_head_tilt, roll_from_face_block
+from .recovery import AlertRelease, RecoveryTimer
 from . import adapters
 from .paths import resolve
 
@@ -47,12 +48,16 @@ class DrowsinessPipeline:
         if method not in SG5_METHODS:
             raise ValueError(f"sg5.method must be one of {sorted(SG5_METHODS)}, got {method!r}")
         self.sg5 = SG5_METHODS[method]
+        self.recovery = RecoveryTimer(self.sg5)
+        self.release = AlertRelease(**cfg.get("recovery", {}))
         self.sg2_uses_cnn = bool(getattr(self.sg2.classifier, "cnn_available", False)
                                  or self.sg2.classifier.name == "cnn")
 
     def reset(self):
         self.head_down.reset()
         self.head_tilt.reset()
+        self.recovery.reset()
+        self.release.reset()
         self.sg2.reset()
         self.sg4.reset()
 
@@ -82,7 +87,8 @@ class DrowsinessPipeline:
         ms["sg3"] = 1000 * (time.perf_counter() - t)
 
         t = time.perf_counter()
-        sg4_out = self.sg4.update(adapters.sg4_input(sg1_record, sg2_rec, sg3_block))
+        sg4_in = adapters.sg4_input(sg1_record, sg2_rec, sg3_block)
+        sg4_out = self.sg4.update(sg4_in)
         ms["sg4"] = 1000 * (time.perf_counter() - t)
 
         t = time.perf_counter()
@@ -96,12 +102,24 @@ class DrowsinessPipeline:
         if roll is None:
             roll = roll_from_face_block(face)
         head_tilt = self.head_tilt.update(roll, sg1_record["timestamp_ms"])
-        sg5_out = apply_head_tilt(apply_head_down(self.sg5(sg4_out), head_down), head_tilt)
+        sg5_raw = self.sg5(sg4_out)
+        # back to NORMAL after ~12 s of alert behaviour instead of up to SG4's 30 s window
+        sg5_released, release_s = self.release.update(sg4_in, sg5_raw, sg1_record["timestamp_ms"])
+        sg5_out = apply_head_tilt(apply_head_down(sg5_released, head_down), head_tilt)
         ms["sg5"] = 1000 * (time.perf_counter() - t)
         ms["total"] = sum(ms[s] for s in STAGES)
+
+        # countdown to NORMAL (display only; never changes the decision)
+        t = time.perf_counter()
+        window_s = self.recovery.update(self.sg4, sg5_released, sg1_record["timestamp_ms"])
+        left = [s for s in (window_s, release_s) if s is not None]
+        recovery = {"seconds_to_normal": min(left) if left else None,
+                    "sg5_state": sg5_released["state"] if sg5_released["decision_valid"] else None,
+                    "head_down": bool(head_down["alarm"]), "head_tilt": bool(head_tilt["alarm"])}
+        ms["recovery"] = 1000 * (time.perf_counter() - t)
         return {"sg1": sg1_record, "sg2": to_jsonable(sg2_rec), "sg3": sg3_block,
                 "sg4": sg4_out, "sg5": sg5_out, "head_down": head_down, "head_tilt": head_tilt,
-                "ms": ms}
+                "recovery": recovery, "ms": ms}
 
     def close(self):
         if self.landmarks is not None:

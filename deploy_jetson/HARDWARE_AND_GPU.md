@@ -97,6 +97,26 @@ Calibrate `neutral_roll_deg` with the driver sitting upright at the real camera 
 if the camera is not mounted level. The thresholds are starting values: check them on
 labelled recordings, because leaning to look in a mirror also tilts the head.
 
+## 2c. Countdown to NORMAL (top right)
+
+During WARNING or DROWSY the window shows "NORMAL IN 23 s" in the top-right corner
+(red for DROWSY, amber for WARNING): how long until the state clears **if the driver
+stays alert from now on**. Past eye closures and yawns keep the state raised until they
+slide out of SG4's 30 s window, so the time is computed exactly by copying SG4's current
+state, feeding the copy simulated alert frames (eyes open, no yawn) and running SG5 on
+each until it says NORMAL (`drowsy/recovery.py`). It is recomputed every 0.5 s and counts
+down in between (under 2 ms per update on a laptop).
+
+**Faster return to NORMAL (`recovery.release_after_s: 12`).** Waiting for old events to
+leave the 30 s window can take up to 30 s, so an alert is also released after 12 s of alert
+behaviour: no eye closure longer than a blink (0.5 s) and no yawn. Detection is unchanged
+(SG4 keeps its 30 s window), and any new long closure or yawn brings the alert back at
+once. The countdown shows whichever comes first, so it never shows more than 12 s.
+Set `release_after_s: 0` to wait for the window only. If the driver closes their eyes or
+yawns again, the time goes back up. It never changes the decision itself.
+For a head-down or head-tilt alarm the box says RAISE / STRAIGHTEN YOUR HEAD instead,
+because those alarms clear as soon as the head is upright.
+
 ## 3. Circuit: one GPIO pin, one MOSFET, LED + buzzer
 
 One header pin switches one low-side N-channel MOSFET. The LED (with its resistor) and
@@ -141,6 +161,23 @@ rating. Take +V from a regulated supply rated for that current, sharing ground w
 pin 6. J12 pin 2/4 (5 V) or pin 1 (3.3 V) can power this small load after checking the
 carrier power budget; never connect an external supply's positive output to a Jetson power pin.
 
+**Pin 29 set to input in the pinmux (JetPack 7 / L4T R39, seen on our board).** If the LED
+does not light although `test_gpio.py` prints `pin 29 steady`, run the test once with
+`sudo -E env PATH=$PATH python scripts/test_gpio.py --seconds 2`. If it warns
+`set to input in pinmux`, configure the pin as an output (lost on reboot):
+
+```bash
+sudo apt install -y busybox
+sudo busybox devmem 0x2430068 w 0x8      # the value Jetson.GPIO prints for BOARD pin 29
+sudo busybox devmem 0x2430068            # read back: 0x00000008
+```
+
+To apply it at every boot, create `/etc/systemd/system/pin29-gpio-output.service` with
+`ExecStart=/usr/bin/busybox devmem 0x2430068 w 0x8` (`Type=oneshot`,
+`WantedBy=multi-user.target`) and run `sudo systemctl enable --now pin29-gpio-output.service`.
+The warning `Could not open /dev/mem for pinmux check` without sudo is harmless; the code
+hides it. Do not run the monitor as root or open `/dev/mem` to normal users to silence it.
+
 Install `Jetson.GPIO` in the runtime environment and follow NVIDIA's GPIO group/udev
 setup. Configure the pin as a GPIO output in the board's pinmux; the Python library
 cannot always do this. Keep pinmux warnings visible.
@@ -150,7 +187,7 @@ See [NVIDIA Jetson.GPIO](https://github.com/NVIDIA/jetson-gpio) and
 ```bash
 python -m pip install Jetson.GPIO
 python scripts/test_gpio.py --seconds 1                      # steady on for 1 s
-python scripts/test_gpio.py --mode toggle --seconds 3        # beeps/flashes at 2 Hz
+python scripts/test_gpio.py --mode toggle --toggle-hz 4 --seconds 3   # flashes at 4 Hz
 python run.py --delegate gpu --gpio                          # live, alarm drives pin 29
 ```
 
@@ -159,7 +196,7 @@ Behaviour (`gpio:` in `configs/jetson.yaml`, enable with `--gpio`):
 | Setting | Meaning |
 | --- | --- |
 | `pin: 29` | BOARD pin driving the MOSFET gate (7, 15, 29, 31, 32 or 33) |
-| `mode: toggle` | during an alarm the pin toggles at `toggle_hz` (2 Hz: 0.25 s on / 0.25 s off), so the buzzer beeps and the LED flashes; a small ticker thread keeps the rhythm independent of the camera frame rate. `steady` keeps it on for the whole alarm |
+| `mode: toggle` | during an alarm the pin toggles at `toggle_hz` (4 Hz: 0.125 s on / 0.125 s off), so the buzzer beeps and the LED flashes; a small ticker thread keeps the rhythm independent of the camera frame rate. `steady` keeps it on for the whole alarm |
 | `trigger: alarm` | on when SG5 raises an alarm: DROWSY from eyes/yawns, HEAD_DOWN or HEAD_TILT. `warning` also switches on for WARNING |
 | `active_high: true` | set `false` only for an inverted driver stage |
 

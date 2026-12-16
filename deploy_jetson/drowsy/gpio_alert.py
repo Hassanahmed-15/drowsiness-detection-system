@@ -19,8 +19,13 @@ the pin at a time.
 """
 import threading
 import time
+import warnings
 
 SUPPORTED_PINS = (7, 15, 29, 31, 32, 33)
+# Jetson.GPIO reads /dev/mem (root only) to double-check the pinmux. As a normal user that
+# check is skipped with a warning; GPIO output still works. Run scripts/test_gpio.py once to
+# confirm the LED really switches, which is the check that matters.
+_PINMUX_WARNING = "Could not open /dev/mem for pinmux check"
 
 
 class GPIOAlert:
@@ -53,13 +58,17 @@ class GPIOAlert:
         if len(set(pins)) != len(pins) or any(p not in SUPPORTED_PINS for p in pins):
             raise ValueError(f"use distinct supported GPIO BOARD pins {SUPPORTED_PINS}, got {pins}")
         if gpio is None:
-            import Jetson.GPIO as gpio
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", message=_PINMUX_WARNING)
+                import Jetson.GPIO as gpio
         self.gpio = gpio
         try:
-            gpio.setmode(gpio.BOARD)
-            for p in pins:
-                self.pins.append(p)
-                gpio.setup(p, gpio.OUT, initial=self._electrical(False))
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", message=_PINMUX_WARNING)
+                gpio.setmode(gpio.BOARD)
+                for p in pins:
+                    self.pins.append(p)
+                    gpio.setup(p, gpio.OUT, initial=self._electrical(False))
         except Exception:
             self.close()
             raise
