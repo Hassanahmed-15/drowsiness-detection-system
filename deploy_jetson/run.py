@@ -200,8 +200,13 @@ def main():
 
         src = ReplaySource(resolve(args.replay), realtime=show)
     else:
-        src = FrameSource(cam["source"], cam["width"], cam["height"], cam["fps"], cam["fourcc"],
-                          cam["threaded"], cam["fixed_framerate"])
+        try:
+            src = FrameSource(cam["source"], cam["width"], cam["height"], cam["fps"], cam["fourcc"],
+                              cam["threaded"], cam["fixed_framerate"])
+        except Exception as exc:
+            pipe.close()   # close MediaPipe cleanly, so only the real error is shown
+            sys.exit(f"[run] {exc}\n[run] list cameras with: v4l2-ctl --list-devices ; "
+                     f"see what uses them: sudo fuser -v /dev/video*")
     warmup_ms = pipe.sg4.config.warmup_ms
     src_desc = src.describe()
     g = cfg["gpio"]
