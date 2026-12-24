@@ -1,23 +1,21 @@
 # Integration
 
-**Owner:** _TBD_
+The complete integrated system is in **[`deploy_jetson/`](../deploy_jetson/)**. It runs all
+sub-group modules in one Python process:
 
-## Purpose
-Glue code and pipelines that combine the modules into the end-to-end system.
-
-## Dependencies
-_List libraries, versions and hardware needed._
-
-## Input / Output Interface
-_Describe inputs and outputs. Link the schema in [`interfaces/`](../interfaces/)._
-
-## How to Run
-```bash
-# setup and run commands
+```
+camera thread -> SG-1 landmarks -> SG-2 eye state + SG-3 yawn/pose -> SG-4 window -> SG-5 decision
+              -> head-down / head-tilt monitors -> GPIO alarm (LED + buzzer)   |   display thread: banner, overlay
 ```
 
-## Test Data
-_Which data in [`datasets/`](../datasets/) this uses, and how to get it._
+| Path | Contents |
+|---|---|
+| [`run.py`](../deploy_jetson/run.py) | entry point (`--help`), live camera, video file or `--replay` of recorded landmarks |
+| [`drowsy/`](../deploy_jetson/drowsy/) | integration code: camera, shared landmark stage, adapters between the modules, pipeline, head-down / head-tilt, recovery countdown, display, GPIO |
+| [`vendor/`](../deploy_jetson/vendor/) | sub-group module code used by the pipeline, copied unchanged from the module branches ([VENDORED.md](../deploy_jetson/vendor/VENDORED.md)) |
+| [`configs/jetson.yaml`](../deploy_jetson/configs/jetson.yaml) | camera, models, thresholds, GPIO |
+| [`scripts/`](../deploy_jetson/scripts/) | install, run, model download, checks, GPIO test |
+| [`tests/`](../deploy_jetson/tests/) | integration tests (47 pass) with recorded landmark streams |
 
-## Current Performance
-_Latest metrics, the date measured and the dataset used._
+How to run it: [root README](../README.md#run-the-integrated-system) and
+[`JETSON_DEPLOYMENT.md`](../deploy_jetson/JETSON_DEPLOYMENT.md).

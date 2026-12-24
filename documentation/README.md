@@ -1,23 +1,21 @@
 # Documentation
 
-**Owner:** _TBD_
+| Item | File |
+|---|---|
+| System Engineering Document (latest version) | [`system_engineering/CS477_OEL_System_Engineering_Group_D1.pdf`](system_engineering/CS477_OEL_System_Engineering_Group_D1.pdf) (editable: [`.docx`](system_engineering/CS477_OEL_System_Engineering_Group_D1.docx)) |
+| LED + buzzer alarm: circuit, wiring, settings, tests | [`hardware/LED_BUZZER_ALARM.md`](hardware/LED_BUZZER_ALARM.md) |
+| Jetson GPU, frame rate, head-down / head-tilt alarms, latency | [`../deploy_jetson/HARDWARE_AND_GPU.md`](../deploy_jetson/HARDWARE_AND_GPU.md) |
+| Jetson installation and running guide | [`../deploy_jetson/JETSON_DEPLOYMENT.md`](../deploy_jetson/JETSON_DEPLOYMENT.md) |
+| Interfaces between the stages | [`../interfaces/`](../interfaces/), [`coordination/interface_dependency_tracker.md`](coordination/interface_dependency_tracker.md) |
+| Meeting notes template | [`meetings/`](meetings/) |
 
-## Purpose
-Reports, design documents, diagrams and meeting notes.
+## Figures
 
-## Dependencies
-_List libraries, versions and hardware needed._
-
-## Input / Output Interface
-_Describe inputs and outputs. Link the schema in [`interfaces/`](../interfaces/)._
-
-## How to Run
-```bash
-# setup and run commands
-```
-
-## Test Data
-_Which data in [`datasets/`](../datasets/) this uses, and how to get it._
-
-## Current Performance
-_Latest metrics, the date measured and the dataset used._
+| Figure | Shows |
+|---|---|
+| [`fig_final_pipeline.png`](figures/fig_final_pipeline.png) | Final integrated system: SG1 to SG5, head-down / head-tilt monitors, screen and GPIO alarm |
+| [`fig_led_buzzer_circuit.png`](figures/fig_led_buzzer_circuit.png) | Alarm circuit: pin 29, MOSFET, LED + active buzzer |
+| [`fig_system_dataflow.png`](figures/fig_system_dataflow.png) | Data passed between the stages (midterm version) |
+| [`fig_hardware_connections.png`](figures/fig_hardware_connections.png) | Jetson board connections (midterm version, buzzer then planned) |
+| [`live_states_grid.png`](figures/live_states_grid.png), [`live_timeline.png`](figures/live_timeline.png) | Live run on the Jetson: states and score over time |
+| [`jetson_desktop_full.jpg`](figures/jetson_desktop_full.jpg), [`jetson_terminal.jpg`](figures/jetson_terminal.jpg) | The system running on the Jetson |
