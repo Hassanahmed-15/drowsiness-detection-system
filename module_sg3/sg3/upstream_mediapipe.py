@@ -67,25 +67,52 @@ class UpstreamResult:
 
 
 class MediaPipeUpstream:
-    def __init__(self, roi_pad: float = 0.4):
-        
-        self._mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=False, max_num_faces=1, refine_landmarks=False,
-            min_detection_confidence=0.5, min_tracking_confidence=0.5,
-        )
+    def __init__(self, roi_pad: float = 0.4, model_path: Optional[str] = None):
         self.roi_pad = roi_pad
+        self._mesh = None
+        self._landmarker = None
+        self._ts_ms = 0
+        if hasattr(mp, "solutions"):
+            # MediaPipe <= 0.10.2x: legacy FaceMesh API
+            self._mesh = mp.solutions.face_mesh.FaceMesh(
+                static_image_mode=False, max_num_faces=1, refine_landmarks=False,
+                min_detection_confidence=0.5, min_tracking_confidence=0.5,
+            )
+        else:
+            # Newer MediaPipe dropped mp.solutions: use the Tasks FaceLandmarker.
+            # Same 468-point mesh topology, so the landmark indices above still apply.
+            from mediapipe.tasks.python import BaseOptions, vision
+            path = model_path or _find_face_landmarker()
+            opts = vision.FaceLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=path),
+                running_mode=vision.RunningMode.VIDEO, num_faces=1,
+                min_face_detection_confidence=0.5, min_tracking_confidence=0.5,
+            )
+            self._landmarker = vision.FaceLandmarker.create_from_options(opts)
 
     def close(self) -> None:
-        self._mesh.close()
+        if self._mesh is not None:
+            self._mesh.close()
+        if self._landmarker is not None:
+            self._landmarker.close()
+
+    def _landmarks(self, frame_bgr: np.ndarray):
+        rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+        if self._mesh is not None:
+            res = self._mesh.process(rgb)
+            return res.multi_face_landmarks[0].landmark if res.multi_face_landmarks else None
+        self._ts_ms += 33
+        res = self._landmarker.detect_for_video(
+            mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)), self._ts_ms)
+        return res.face_landmarks[0] if res.face_landmarks else None
 
     def __call__(self, frame_bgr: np.ndarray) -> UpstreamResult:
 
         h, w = frame_bgr.shape[:2]
-        res = self._mesh.process(cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB))
-        if not res.multi_face_landmarks:
+        lm = self._landmarks(frame_bgr)
+        if lm is None:
             return UpstreamResult(face_valid=False)
 
-        lm = res.multi_face_landmarks[0].landmark
         xy = np.array([(p.x * w, p.y * h) for p in lm], dtype=np.float64)
 
         head_pose = estimate_head_pose(xy[list(_POSE_IDX)], w, h)
@@ -105,3 +132,17 @@ def _crop_mouth(frame: np.ndarray, lip_pts: np.ndarray, pad: float) -> Optional[
     if xb <= xa or yb <= ya:
         return None
     return frame[ya:yb, xa:xb].copy()
+
+
+def _find_face_landmarker() -> str:
+    """face_landmarker.task for newer MediaPipe: SG-1's committed copy or the Jetson models folder."""
+    import os
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    for cand in (os.environ.get("FACE_LANDMARKER_TASK"),
+                 root / "module_sg1" / "face_landmarker.task",
+                 root / "deploy_jetson" / "models" / "face_landmarker.task"):
+        if cand and Path(cand).is_file():
+            return str(cand)
+    raise FileNotFoundError("face_landmarker.task not found: set FACE_LANDMARKER_TASK, "
+                            "or keep module_sg1/face_landmarker.task in the repo")
