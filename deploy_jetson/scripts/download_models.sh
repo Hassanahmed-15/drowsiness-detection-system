@@ -10,14 +10,17 @@ REPO_URL=https://github.com/Hassanahmed-15/drowsiness-detection-system
 FL_SHA=64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff
 CNN_SHA=e819f4757ed8dd671f2284f394b6429b2fd1f484061ddbf641a9152d361ee955
 
-check() {  # file sha
-  [ -f "$1" ] && echo "$2  $1" | sha256sum -c --status -
+check() {  # file sha (sha256sum on Linux, shasum on macOS)
+  [ -f "$1" ] || return 1
+  if command -v sha256sum >/dev/null; then echo "$2  $1" | sha256sum -c --status -
+  else echo "$2  $1" | shasum -a 256 -c --status -; fi
 }
 
 if check models/face_landmarker.task "$FL_SHA"; then
   echo "ok: models/face_landmarker.task"
 else
   echo "getting face_landmarker.task (SG1's committed copy)..."
+  cp ../module_sg1/face_landmarker.task models/face_landmarker.task 2>/dev/null || \
   git show origin/module_sg1:face_landmarker.task > models/face_landmarker.task 2>/dev/null || \
   { git fetch --depth 1 origin module_sg1 >/dev/null 2>&1 && \
     git show FETCH_HEAD:face_landmarker.task > models/face_landmarker.task; } || \
