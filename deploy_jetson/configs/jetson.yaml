@@ -1,0 +1,82 @@
+# Jetson Orin Nano 8 GB + A4tech FHD USB webcam (SG6 hardware report, 28 Oct 2026).
+# Paths are relative to deploy_jetson/. Any key left out uses the default in drowsy/config.py.
+
+camera:
+  source: "0"            # /dev/video0. The A4tech also creates /dev/video1 (usually a metadata node).
+  width: 640             # SG2 was tuned and timed at 640x480
+  height: 480
+  fps: 30
+  fourcc: MJPG
+  threaded: true
+  fixed_framerate: true  # stop the webcam dropping to 15 fps in dim light (needs v4l-utils)
+
+landmarks:
+  model: models/face_landmarker.task
+  face_conf_min: 0.5     # SG1 Config A. SG2 found 0.2 keeps drivers wearing a niqab (results/occlusion)
+  tracking_confidence: 0.5
+  max_faces: 1           # SG1 module default is 3; 1 is faster with a single driver in view
+  driver_region: [0.0, 0.0, 1.0, 1.0]
+  delegate: gpu          # gpu-check.json passed on the board (scripts/check_gpu.py); cpu = XNNPACK
+  input_format: auto     # RGBA to the GPU (saves a conversion per frame), RGB to the CPU
+  input_scale: 1.0       # try 0.75 or 0.5 if MediaPipe is the bottleneck (see HARDWARE_AND_GPU.md 5)
+
+sg2:
+  config: vendor/sg2/configs/primary.yaml     # Config G: adaptive EAR + CNN check. Backup: backup.yaml
+  cnn_model: models/eye_state_cnn_v2.onnx
+
+sg3:
+  pitch_down_sign: -1.0  # SG1's head pose reports head-down as negative pitch
+
+sg4:
+  config: vendor/sg4/config/sg4_default.json
+
+sg5:
+  method: hybrid         # SG5 primary. Backup: rules
+
+display:
+  enabled: auto
+  window_name: Driver drowsiness monitor
+  fullscreen: false
+  show_landmarks: true
+
+logging:
+  state_csv: null
+  records_jsonl: null
+
+performance:
+  opencv_threads: 2      # leave the other cores to MediaPipe, the camera and display threads
+
+# Tune neutral_pitch_deg with an upright driver at the actual camera position.
+head_down:
+  enabled: true
+  pitch_down_sign: -1.0
+  neutral_pitch_deg: 0.0
+  enter_deg: 20.0
+  exit_deg: 15.0
+  hold_ms: 1000
+  max_gap_ms: 500
+
+# Sideways head tilt (roll), measured from the line through the outer eye corners.
+# Tune neutral_roll_deg with an upright driver if the camera is not level.
+head_tilt:
+  enabled: true
+  neutral_roll_deg: 0.0
+  enter_deg: 25.0
+  exit_deg: 18.0
+  hold_ms: 1500
+  max_gap_ms: 500
+
+# An alert returns to NORMAL after this many seconds without a long eye closure or yawn
+# (detection itself still uses SG4's 30 s window). 0 = wait for the window to clear.
+recovery:
+  release_after_s: 12.0
+
+# One GPIO pin (physical BOARD number) drives one N-channel MOSFET; the LED and the
+# active buzzer are both its load (HARDWARE_AND_GPU.md section 3). Enable with --gpio.
+gpio:
+  enabled: false
+  pin: 29
+  mode: toggle           # toggle = beep/flash at toggle_hz during an alarm; steady = on the whole time
+  toggle_hz: 8.0         # fast blink: 0.06 s on / 0.06 s off (allowed 0.2-20)
+  trigger: alarm         # alarm = DROWSY (incl. head down / head tilt); warning = also on WARNING
+  active_high: true
