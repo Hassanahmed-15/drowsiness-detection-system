@@ -20,6 +20,7 @@ _POSE_IDX = (1, 152, 33, 263, 61, 291)          # nose, chin, eye-L, eye-R, mout
 #                              p5 right corner, p6 lower-right, p7 lower-mid, p8 lower-left
 _MOUTH_PTS_IDX = (78, 82, 13, 312, 308, 317, 14, 87)
 _LIPS_OUTER_IDX = (61, 291, 0, 17)              # for the ROI box
+#_LIPS_OUTER_IDX = (61, 291, 0, 17, 37, 267, 84, 314)   # outer lips: corners, top, bottom
 
 # Generic 3D face model (mm), y up, matching _POSE_IDX order
 _MODEL_POINTS = np.array(
@@ -64,10 +65,10 @@ class UpstreamResult:
     mouth_roi: Optional[np.ndarray] = None
     mouth_pts: Optional[np.ndarray] = None
     head_pose: Optional[HeadPose] = None
-
+    #problem: Optional[str] = None     # "FACE NOT IN FRAME" / "MOUTH OUT OF FRAME" / "MOUTH COVERED" / None
 
 class MediaPipeUpstream:
-    def __init__(self, roi_pad: float = 0.4):
+    def __init__(self, roi_pad: float = 0.4,check_cover: bool = True, cover_threshold: float = 0.30):
         
         self._mesh = mp.solutions.face_mesh.FaceMesh(
             static_image_mode=False, max_num_faces=1, refine_landmarks=False,
