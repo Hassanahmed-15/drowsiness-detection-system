@@ -5,12 +5,15 @@ red banner on the screen. Both are driven from **one GPIO pin** of the Jetson Or
 **one N-channel MOSFET**. The LED and the buzzer are wired in parallel as the MOSFET's load, so
 the pin switches both together.
 
-Code: [`deploy_jetson/drowsy/gpio_alert.py`](../../deploy_jetson/drowsy/gpio_alert.py) ·
-settings: `gpio:` in [`deploy_jetson/configs/jetson.yaml`](../../deploy_jetson/configs/jetson.yaml) ·
-stand-alone test: [`deploy_jetson/scripts/test_gpio.py`](../../deploy_jetson/scripts/test_gpio.py) ·
-full engineering notes (GPU, latency, pinmux): [`deploy_jetson/HARDWARE_AND_GPU.md`](../../deploy_jetson/HARDWARE_AND_GPU.md).
+Code: [`embedded_sg6/drowsy/gpio_alert.py`](../../embedded_sg6/drowsy/gpio_alert.py) ·
+settings: `gpio:` in [`embedded_sg6/configs/jetson.yaml`](../../embedded_sg6/configs/jetson.yaml) ·
+stand-alone test: [`embedded_sg6/scripts/test_gpio.py`](../../embedded_sg6/scripts/test_gpio.py) ·
+full engineering notes (GPU, latency, pinmux): [`embedded_sg6/HARDWARE_AND_GPU.md`](../../embedded_sg6/HARDWARE_AND_GPU.md).
 
 ![LED + buzzer circuit](../figures/fig_led_buzzer_circuit.png)
+
+This is the bench circuit used in the demo. The in-vehicle version (24 V battery, 12 V buck
+converter powering the Jetson and a 12 V alarm) is in [section 7](#7-in-vehicle-installation-design).
 
 ## 1. When it goes off
 
@@ -63,7 +66,7 @@ On a third-party carrier board, check its header mapping first.
 ## 4. Software set-up and test
 
 ```bash
-cd deploy_jetson
+cd embedded_sg6
 python -m pip install Jetson.GPIO                         # inside the project venv
 python scripts/test_gpio.py --seconds 1                   # LED + buzzer steady on for 1 s
 python scripts/test_gpio.py --mode toggle --seconds 3     # flash + beep at 8 Hz
@@ -105,9 +108,45 @@ Older configs with separate `led_pin` and `buzzer_pin` still work: both pins fol
 
 ## 6. Tests
 
-`deploy_jetson/tests/test_alerts.py` checks the GPIO logic with the hardware library replaced by
+`embedded_sg6/tests/test_alerts.py` checks the GPIO logic with the hardware library replaced by
 a fake: steady mode and clean-up, the toggle rhythm starting on and ending LOW, the ticker toggling
 with no new frames, the warning trigger and active-low option, rejected settings, that a disabled
 output never touches the hardware, and the pinmux warning handling. These pass in the final build
 (see [`evaluation/`](../../evaluation/)). The electrical response time of the LED and buzzer is not
 measured by the software; a logic analyser on pin 29 would measure it.
+
+## 7. In-vehicle installation (design)
+
+The bench circuit above takes its power from the Jetson header. In a vehicle, the Jetson and the
+alarm both run from the vehicle battery through one regulated 12 V rail. This is a design: the
+demo and the tests above use the bench circuit.
+
+![In-vehicle schematic: 24 V battery, 12 V buck, Jetson, MOSFET, LED + 12 V piezo](../figures/fig_vehicle_alarm_schematic.png)
+
+| Ref | Part | Role |
+|---|---|---|
+| B1 | Vehicle battery, 24 V nominal | supply |
+| U1 | DC-DC buck converter, 12 V regulated out | one +12 V rail for the Jetson and the alarm |
+| — | Jetson Orin Nano developer kit | powered at J16 (DC jack, center +) from +12 V; J16 sleeve to common ground |
+| R2 | 2.2 kΩ | gate resistor from J12 **pin 7** (GPIO09, 3.3 V) to the Q1 gate |
+| R3 | 100 kΩ, gate to ground | keeps Q1 off at boot and if the software stops |
+| Q1 | IRLZ44N logic-level N-MOSFET, low side | source to common ground, drain to the alarm loads |
+| R1 + D1 | 1 kΩ ¼ W + red LED | +12 V → R1 → LED → Q1 drain, about 10 mA (R1 dissipates about 0.1 W) |
+| BZ1 | 12 V **active** piezo buzzer | +12 V → BZ1 + ; BZ1 − → Q1 drain (a piezo needs no flyback diode) |
+
+With R2 and R3 the gate sits at about 3.2 V when the pin is high, enough for the IRLZ44N to switch
+the few tens of mA of the LED and buzzer. All grounds (U1 OUT−, Jetson, R3, Q1 source) meet at one
+common ground. Keep the 3.3 V GPIO isolated from the 12 V rail: only R2 connects to the pin.
+
+**Software:** this wiring uses J12 pin 7 instead of the bench default pin 29. Set it in
+`configs/jetson.yaml`:
+
+```yaml
+gpio:
+  pin: 7
+```
+
+or test it with `python scripts/test_gpio.py --pin 7 --mode toggle --seconds 3`. Pin 7 is one of the
+supported pins in `drowsy/gpio_alert.py`. The pinmux fix in section 4 gives the register for pin 29
+only. If pin 7 is also set as an input, run the test once with sudo and use the register address
+that Jetson.GPIO prints for pin 7.

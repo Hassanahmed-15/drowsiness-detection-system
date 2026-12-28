@@ -7,7 +7,7 @@ These additions have not been validated on physical Jetson hardware.
 
 ## 1. GPU first
 
-From `deploy_jetson`, using your existing working Python environment:
+From `embedded_sg6`, using your existing working Python environment:
 
 ```bash
 python scripts/check_jetson.py
@@ -181,6 +181,8 @@ hides it. Do not run the monitor as root or open `/dev/mem` to normal users to s
 Install `Jetson.GPIO` in the runtime environment and follow NVIDIA's GPIO group/udev
 setup. Configure the pin as a GPIO output in the board's pinmux; the Python library
 cannot always do this. Keep pinmux warnings visible.
+In-vehicle version of this circuit (24 V battery, 12 V buck converter feeding the Jetson and a
+12 V LED + piezo alarm, J12 pin 7): [`documentation/hardware/LED_BUZZER_ALARM.md`, section 7](../documentation/hardware/LED_BUZZER_ALARM.md#7-in-vehicle-installation-design).
 See [NVIDIA Jetson.GPIO](https://github.com/NVIDIA/jetson-gpio) and
 [Orin Nano hardware layout and carrier specification](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/latest/hardware_layout.html).
 

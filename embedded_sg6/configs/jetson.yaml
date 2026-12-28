@@ -1,5 +1,5 @@
 # Jetson Orin Nano 8 GB + A4tech FHD USB webcam (SG6 hardware report, 28 Oct 2026).
-# Paths are relative to deploy_jetson/. Any key left out uses the default in drowsy/config.py.
+# Paths are relative to embedded_sg6/. Any key left out uses the default in drowsy/config.py.
 
 camera:
   source: "0"            # /dev/video0. The A4tech also creates /dev/video1 (usually a metadata node).

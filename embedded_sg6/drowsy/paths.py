@@ -23,7 +23,7 @@ def add_vendor_paths():
 
 
 def resolve(path):
-    """Absolute path; relative paths are taken from deploy_jetson/."""
+    """Absolute path; relative paths are taken from embedded_sg6/."""
     if path is None:
         return None
     p = Path(path).expanduser()

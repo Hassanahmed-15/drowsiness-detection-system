@@ -22,6 +22,14 @@ checkpoints/
 runs/
 wandb/
 
+# Integrated system: downloaded models, run outputs and benchmark reports
+models/*
+!models/README.md
+outputs/
+reports/*.json
+# keep the SG-6 board inventory recorded on the team's Jetson
+!reports/hardware_report.json
+
 # OS / editor
 .DS_Store
 .idea/

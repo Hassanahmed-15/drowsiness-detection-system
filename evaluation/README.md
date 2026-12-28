@@ -2,19 +2,19 @@
 
 Measured on 24 Dec 2026 on a MacBook (macOS, Python 3.12.13, MediaPipe 1.4.0, OpenCV 5.1.0,
 onnxruntime 1.32.0), from a clean clone of `main` with the models fetched by
-`deploy_jetson/scripts/download_models.sh` (SHA-256 checked).
+`embedded_sg6/scripts/download_models.sh` (SHA-256 checked).
 
 ## Automated tests
 
 | Suite | Command (from the folder) | Result |
 |---|---|---|
-| Integrated system | `cd deploy_jetson && python -m pytest -q` | **47 passed** with the models downloaded (46 passed, 1 skipped without them) |
+| Integrated system | `cd embedded_sg6 && python -m pytest -q` | **47 passed** with the models downloaded (46 passed, 1 skipped without them) |
 | SG-2 eye state | `cd module_sg2 && python -m pytest tests -q` | **24 passed** |
 | SG-3 yawn / head cues | `cd module_sg3 && python -m pytest -q` | **25 passed** |
 | SG-4 temporal analysis | `cd module_sg4 && python -m pytest -q` | **31 passed** |
 
 SG-1, SG-5 and SG-6 have no pytest suite; SG-1 and SG-5 are covered inside the integrated tests
-(their code is vendored in `deploy_jetson/vendor/`), SG-6 is a hardware inventory run on the board.
+(their code is vendored in `embedded_sg6/vendor/`), SG-6 is a hardware inventory run on the board.
 
 ## End-to-end runs of the integrated pipeline
 
@@ -38,7 +38,7 @@ closure and yawns; the overlay shows about 15.5 fps processed, landmarks about 3
 0 dropped frames. Later work on `feature/jetson-gpio-fps-head-tilt` (threaded camera / processing /
 display, GPU delegate input, head-tilt alarm, GPIO LED + buzzer) is in this release; how to
 measure its frame rate and latency on the board is in
-[`deploy_jetson/HARDWARE_AND_GPU.md`](../deploy_jetson/HARDWARE_AND_GPU.md#4-latency-test).
+[`embedded_sg6/HARDWARE_AND_GPU.md`](../embedded_sg6/HARDWARE_AND_GPU.md#4-latency-test).
 
 ## Module results
 

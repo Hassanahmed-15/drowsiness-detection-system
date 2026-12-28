@@ -1,6 +1,6 @@
 # Driver Drowsiness Monitor: NVIDIA Jetson deployment guide
 
-Branch `deploy/jetson`, folder `deploy_jetson/`. This runs the team's five modules as one live system on the Jetson Orin Nano:
+Folder `embedded_sg6/` on `main` (developed on branch `deploy/jetson`, merged into SG-6 for the final release). This runs the team's five modules as one live system on the Jetson Orin Nano:
 
 ```
 USB camera ─► SG1 face & landmarks ─┬─► SG2 eye state & blinks ─┐
@@ -40,20 +40,19 @@ Requirements: about 1 GB of disk for the venv and models, internet for the one-t
 | SG2 + SG3 → SG4 adapter | Field names differ (`eye_valid`/`eye_state` vs `eyes_valid`/`eyes_closed`). SG4 → SG5 already match. |
 | Live camera input (`drowsy/camera.py`) | SG1 only read video files and timed frames from the file's FPS. Live sources now use a reader thread that always hands over the newest frame (no backlog), MJPG at 640×480, and monotonic capture timestamps. |
 | On-screen alert (`drowsy/display.py`) | SG5 sets `alarm_flag` but nothing showed it. The banner shows SG5's state as SG5 decides it; DROWSY also flashes a red border. |
-| Portable config and paths | All paths are relative to `deploy_jetson/`; no `/home/...` paths, and no model download at run time. |
+| Portable config and paths | All paths are relative to `embedded_sg6/`; no `/home/...` paths, and no model download at run time. |
 
 ## 3. Install (once, on the Jetson)
 
 ```bash
 git clone https://github.com/Hassanahmed-15/drowsiness-detection-system.git
-cd drowsiness-detection-system
-git checkout deploy/jetson
-bash deploy_jetson/scripts/install_jetson.sh
+cd drowsiness-detection-system            # main has the complete system
+bash embedded_sg6/scripts/install_jetson.sh
 ```
 
 The script:
 1. `apt install python3-venv python3-pip python3-opencv v4l-utils` (needs sudo)
-2. creates `deploy_jetson/.venv` with `--system-site-packages`, so `import cv2` is the **system** OpenCV
+2. creates `embedded_sg6/.venv` with `--system-site-packages`, so `import cv2` is the **system** OpenCV
 3. `pip install -r requirements-jetson.txt` (NumPy < 2, PyYAML, onnxruntime 1.23.2, pandas < 2.3, MediaPipe's runtime dependencies), then `pip install --no-deps mediapipe==1.1.0`
 4. checks imports, downloads and SHA-256-checks the models, runs the test suite (expect `13 passed`)
 
@@ -61,17 +60,17 @@ Why these pins:
 - **No pip OpenCV.** MediaPipe's wheel depends on `opencv-contrib-python`. Installed into the venv it would shadow the system OpenCV, and its build has no GStreamer. The script installs MediaPipe with `--no-deps` and removes any pip OpenCV.
 - **NumPy < 2.** The Ubuntu OpenCV 4.5.4 is compiled against NumPy 1.x; with NumPy 2 `import cv2` fails.
 - **onnxruntime 1.23.2** is the newest CPU wheel on PyPI for Python 3.10 on aarch64 (SG2's finding).
-- **MediaPipe 1.1.0** is the version SG2 confirmed has a `manylinux_2_28_aarch64` wheel. Newer versions also have one; to try another: `MEDIAPIPE_VERSION=1.2.3 bash deploy_jetson/scripts/install_jetson.sh`.
+- **MediaPipe 1.1.0** is the version SG2 confirmed has a `manylinux_2_28_aarch64` wheel. Newer versions also have one; to try another: `MEDIAPIPE_VERSION=1.2.3 bash embedded_sg6/scripts/install_jetson.sh`.
 
 Check the result at any time:
 
 ```bash
-deploy_jetson/.venv/bin/python deploy_jetson/scripts/check_jetson.py --camera 0
+embedded_sg6/.venv/bin/python embedded_sg6/scripts/check_jetson.py --camera 0
 ```
 
 ## 4. Models
 
-`bash deploy_jetson/scripts/download_models.sh` (run by the installer) places, and verifies:
+`bash embedded_sg6/scripts/download_models.sh` (run by the installer) places, and verifies:
 
 | File | Source | SHA-256 |
 |---|---|---|
@@ -99,9 +98,9 @@ v4l2-ctl -d /dev/video0 --list-formats-ext  # MJPG 640x480 30 fps should be list
 From the Jetson desktop (terminal on the Jetson's own monitor):
 
 ```bash
-bash deploy_jetson/scripts/run.sh                 # window + on-screen alert
-bash deploy_jetson/scripts/run.sh --fullscreen
-bash deploy_jetson/scripts/run.sh --source 1      # another camera
+bash embedded_sg6/scripts/run.sh                 # window + on-screen alert
+bash embedded_sg6/scripts/run.sh --fullscreen
+bash embedded_sg6/scripts/run.sh --source 1      # another camera
 ```
 
 Over SSH with the desktop logged in, `run.sh` shows the window on the Jetson's monitor (`DISPLAY=:0`). Without a display, `--no-display` prints every state change in the terminal.
@@ -137,7 +136,7 @@ Other options: `--sg2-config vendor/sg2/configs/backup.yaml` (SG2 backup, no CNN
 MediaPipe on the CPU is about 95% of the work. On the Jetson the camera's 30 fps is the target; measure with:
 
 ```bash
-bash deploy_jetson/scripts/run.sh --no-display --benchmark 600 --report reports/bench_jetson.json
+bash embedded_sg6/scripts/run.sh --no-display --benchmark 600 --report reports/bench_jetson.json
 ```
 
 The report records the board, versions, camera mode, per-stage mean/p50/p95/max and dropped camera frames.
@@ -149,7 +148,7 @@ The report records the board, versions, camera mode, per-stage mean/p50/p95/max 
 - **Threaded capture, newest frame only**: a slow frame never builds a queue, so the alert reacts to the current image.
 - **640×480 MJPG**: decoding is cheap and landmark cost does not grow with a 1080p frame.
 - **SG2's CNN runs only when EAR says "closed"** (SG2's design), single-threaded ONNX Runtime.
-- **Power mode**: `sudo bash deploy_jetson/scripts/jetson_performance.sh --apply` sets MAXN SUPER (`nvpmodel -m 2` on Orin Nano) and runs `jetson_clocks`. Keep the fan connected.
+- **Power mode**: `sudo bash embedded_sg6/scripts/jetson_performance.sh --apply` sets MAXN SUPER (`nvpmodel -m 2` on Orin Nano) and runs `jetson_clocks`. Keep the fan connected.
 
 ### TensorRT / FP16: assessed, not applied
 
@@ -163,7 +162,7 @@ The report records the board, versions, camera mode, per-stage mean/p50/p95/max 
 | Check | Result |
 |---|---|
 | Original module test suites | SG2 24/24, SG3 25/25, SG4 31/31 passed; SG5 evaluation 8/8 (hybrid and rules) |
-| Integration tests (`python -m pytest deploy_jetson/tests -q`) | 13 passed |
+| Integration tests (`python -m pytest embedded_sg6/tests -q`) | 13 passed |
 | SG2 inside the pipeline == SG2 alone (primary and backup) | identical records on 600 real frames; 8/8 annotated blinks |
 | SG2's scripted drowsy driver (closures 1.2 s, 2.0 s, 2.8 s) | DROWSY + `alarm_flag` 1.5 s into the 2.0 s closure (32–33 s) |
 | SG2's scripted alert driver | never DROWSY |
@@ -184,8 +183,8 @@ The report records the board, versions, camera mode, per-stage mean/p50/p95/max 
 
 ### Live-camera checklist on the Jetson
 
-1. `python deploy_jetson/scripts/check_jetson.py --camera 0` → `RESULT: ready`, about 30 fps measured.
-2. `bash deploy_jetson/scripts/run.sh --benchmark 600 --report reports/bench_jetson.json`. Record `end_to_end_fps`, SG1 p95 and `camera_frames_dropped`. Target: SG1 p95 under 33 ms.
+1. `python embedded_sg6/scripts/check_jetson.py --camera 0` → `RESULT: ready`, about 30 fps measured.
+2. `bash embedded_sg6/scripts/run.sh --benchmark 600 --report reports/bench_jetson.json`. Record `end_to_end_fps`, SG1 p95 and `camera_frames_dropped`. Target: SG1 p95 under 33 ms.
 3. Start the monitor and sit normally for 10 s: `CALIBRATING...` for about 5 s, then `NORMAL`; eye outlines green, blinks turn them red briefly.
 4. Normal blinking for 1 minute: stays `NORMAL` (note any `WARNING`/`DROWSY`).
 5. Close your eyes for about 3 s: `DROWSINESS ALERT` while still closed, about 1.5 s into the closure (longest closure ≥ 1.5 s); it may stay on for up to 30 s afterwards (window design).

@@ -141,7 +141,7 @@ def _find_face_landmarker() -> str:
     root = Path(__file__).resolve().parents[2]
     for cand in (os.environ.get("FACE_LANDMARKER_TASK"),
                  root / "module_sg1" / "face_landmarker.task",
-                 root / "deploy_jetson" / "models" / "face_landmarker.task"):
+                 root / "embedded_sg6" / "models" / "face_landmarker.task"):
         if cand and Path(cand).is_file():
             return str(cand)
     raise FileNotFoundError("face_landmarker.task not found: set FACE_LANDMARKER_TASK, "

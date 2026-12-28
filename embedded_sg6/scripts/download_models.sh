@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts the two model files in deploy_jetson/models/ and verifies their SHA-256.
+# Puts the two model files in embedded_sg6/models/ and verifies their SHA-256.
 #   face_landmarker.task   MediaPipe Face Landmarker, the exact file SG1 committed on module_sg1
 #   eye_state_cnn_v2.onnx  SG2 CNN check (primary Config G), GitHub release sg2-models-v2
 # Models are not committed on this branch (repo rule). Safe to re-run.

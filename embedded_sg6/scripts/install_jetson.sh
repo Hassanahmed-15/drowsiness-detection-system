@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# One-time setup on the Jetson. Run from anywhere:  bash deploy_jetson/scripts/install_jetson.sh
+# One-time setup on the Jetson. Run from anywhere:  bash embedded_sg6/scripts/install_jetson.sh
 #
 #   1. apt: python3-venv, python3-opencv (system OpenCV with GStreamer/V4L2), v4l-utils
-#   2. venv deploy_jetson/.venv with --system-site-packages (sees the system OpenCV)
+#   2. venv embedded_sg6/.venv with --system-site-packages (sees the system OpenCV)
 #   3. pip: requirements-jetson.txt, then MediaPipe with --no-deps
 #   4. models (SHA-256 checked), import check, test suite
 #

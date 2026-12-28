@@ -16,7 +16,7 @@ elif [ -f ../.venv/bin/activate ]; then
   # shellcheck disable=SC1091
   . ../.venv/bin/activate              # venv created at the repository root
 else
-  echo "No .venv found (deploy_jetson/.venv or ../.venv): continuing with the system python3" >&2
+  echo "No .venv found (embedded_sg6/.venv or ../.venv): continuing with the system python3" >&2
 fi
 # Started over SSH while a desktop is logged in on the Jetson's monitor: show the window there.
 if [ -z "${DISPLAY:-}" ] && [ -S /tmp/.X11-unix/X0 ] && [[ " $* " != *" --no-display "* ]]; then

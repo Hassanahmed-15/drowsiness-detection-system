@@ -23,10 +23,12 @@ Camera -> SG-1 face + landmarks -> SG-2 eye state  -> SG-4 30 s window -> SG-5 d
 | 3 | Sub-group demo videos | [`demo_videos/`](demo_videos/) (SG1 to SG6), also attached to the release |
 | 4 | Complete end-to-end demo video | [`demo_videos/Complete_End_to_End_Demo.mp4`](demo_videos/Complete_End_to_End_Demo.mp4) (5.5 min walkthrough) and the raw [Jetson live run](demo_videos/Integrated_System_Jetson_Live_Run.mp4) |
 | 5 | Sub-group source code | [`module_sg1/`](module_sg1/) to [`module_sg5/`](module_sg5/), [`embedded_sg6/`](embedded_sg6/) |
-| 6 | Complete integrated source code | [`deploy_jetson/`](deploy_jetson/) (see [`integration/`](integration/)) |
+| 6 | Complete integrated source code | [`embedded_sg6/`](embedded_sg6/) (see [`integration/`](integration/)) |
 | 7 | GitHub release | Tag [`v1.0-final`](https://github.com/Hassanahmed-15/drowsiness-detection-system/releases/tag/v1.0-final) |
 
 Hardware alarm (LED + buzzer) wiring and behaviour: [`documentation/hardware/LED_BUZZER_ALARM.md`](documentation/hardware/LED_BUZZER_ALARM.md).
+Schematics: [bench alarm circuit](documentation/figures/fig_led_buzzer_circuit.png) (used in the demo) and
+[in-vehicle installation](documentation/figures/fig_vehicle_alarm_schematic.png) (24 V battery, 12 V buck, Jetson + alarm).
 
 ## Repository layout
 
@@ -37,8 +39,7 @@ Hardware alarm (LED + buzzer) wiring and behaviour: [`documentation/hardware/LED
 | [`module_sg3/`](module_sg3/) | SG-3 Yawn & head cues | Mouth Aspect Ratio to yawn probability, head nod / tilt cues |
 | [`module_sg4/`](module_sg4/) | SG-4 Temporal analysis | 30 s sliding window: PERCLOS, blink rate, longest/current closure, yawn count |
 | [`module_sg5/`](module_sg5/) | SG-5 Decision fusion | Rule-based, weighted and hybrid fusion to NORMAL / WARNING / DROWSY |
-| [`embedded_sg6/`](embedded_sg6/) | SG-6 Embedded | Jetson Orin Nano hardware inventory and camera preview |
-| [`deploy_jetson/`](deploy_jetson/) | Integration | The complete system: camera thread, SG1 to SG5, head-down/tilt alarms, display, GPIO alarm |
+| [`embedded_sg6/`](embedded_sg6/) | SG-6 Embedded + Integration | The complete system on the Jetson Orin Nano: camera thread, SG1 to SG5, head-down/tilt alarms, display, GPIO alarm; plus the SG-6 hardware inventory and camera preview |
 | [`interfaces/`](interfaces/) | all | Message schemas, mock streams and real examples between stages |
 | [`datasets/`](datasets/) | all | Dataset download scripts (raw data is not committed) |
 | [`evaluation/`](evaluation/) | all | Test results of the final build |
@@ -52,8 +53,8 @@ Each sub-group's folder has its own README with set-up, interface and results.
 On the Jetson (JetPack, Python 3.10):
 
 ```bash
-bash deploy_jetson/scripts/install_jetson.sh     # once: venv, packages, models, tests
-cd deploy_jetson
+bash embedded_sg6/scripts/install_jetson.sh     # once: venv, packages, models, tests
+cd embedded_sg6
 python3 run.py --delegate gpu --gpio             # live USB camera, LED + buzzer on BOARD pin 29
 python3 scripts/test_gpio.py --mode toggle --seconds 3   # check the LED + buzzer on their own
 ```
@@ -61,16 +62,16 @@ python3 scripts/test_gpio.py --mode toggle --seconds 3   # check the LED + buzze
 On a laptop (macOS / Windows / Linux), no Jetson needed:
 
 ```bash
-pip install -r deploy_jetson/requirements-dev.txt
-bash deploy_jetson/scripts/download_models.sh    # face_landmarker.task + SG2 CNN (SHA-256 checked)
-cd deploy_jetson
+pip install -r embedded_sg6/requirements-dev.txt
+bash embedded_sg6/scripts/download_models.sh    # face_landmarker.task + SG2 CNN (SHA-256 checked)
+cd embedded_sg6
 python3 run.py --source 0                         # webcam
 python3 run.py --replay tests/data/mock_sg1_drowsy.jsonl   # no camera: recorded landmarks
 python3 -m pytest -q                              # integration tests
 ```
 
 Keys in the window: `q`/`Esc` quit, `r` reset the session, `f` fullscreen.
-Full guide: [`deploy_jetson/JETSON_DEPLOYMENT.md`](deploy_jetson/JETSON_DEPLOYMENT.md).
+Full guide: [`embedded_sg6/JETSON_DEPLOYMENT.md`](embedded_sg6/JETSON_DEPLOYMENT.md).
 
 ## Test status of this release
 
@@ -78,7 +79,7 @@ Run on 24 Dec 2026 (macOS, Python 3.12, MediaPipe 1.4, OpenCV 5.1). Details in [
 
 | Suite | Result |
 |---|---|
-| Integrated system `deploy_jetson/tests` | 47 passed (with models downloaded) |
+| Integrated system `embedded_sg6/tests` | 47 passed (with models downloaded) |
 | SG-2 `module_sg2/tests` | 24 passed |
 | SG-3 `module_sg3/tests` | 25 passed |
 | SG-4 `module_sg4/tests` | 31 passed |
@@ -103,3 +104,5 @@ Run on 24 Dec 2026 (macOS, Python 3.12, MediaPipe 1.4, OpenCV 5.1). Details in [
 and the Jetson branches (`deploy/jetson`, `feature/jetson-gpu-head-down-gpio`, `feature/jetson-gpio-fps-head-tilt`)
 are kept for history; all of them are merged into `main`, with their commits preserved.
 SG-1, SG-4 and SG-6 kept their code at the root of their branch, so on `main` it sits in their own folder.
+The integrated Jetson system, built in `deploy_jetson/` on the Jetson branches, was moved into
+`embedded_sg6/` for the final release, so the whole embedded system lives in one folder.
