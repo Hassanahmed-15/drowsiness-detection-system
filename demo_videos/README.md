@@ -2,7 +2,8 @@
 
 | Video | Length | Content |
 |---|---|---|
-| [`Complete_End_to_End_Demo.mp4`](Complete_End_to_End_Demo.mp4) | 5:31 | **Full project walkthrough**: system diagram, each sub-group's module (SG-1 to SG-6), the integrated system running live on the Jetson, and the LED + buzzer alarm circuit |
+| [`Complete_End_to_End_Demo.mp4`](Complete_End_to_End_Demo.mp4) | 0:26 | **End-to-end demo**: the 12 V buck converter, then the complete system live on the Jetson with the USB camera: NORMAL, WARNING: SIGNS OF FATIGUE, HEAD DOWN ALERT and DROWSINESS ALERT with the GPIO alarm on |
+| [`presentation.mp4`](presentation.mp4) | 5:31 | **Project presentation**: system diagram, each sub-group's module (SG-1 to SG-6), the integrated system running live on the Jetson, and the LED + buzzer alarm circuit |
 | [`Integrated_System_Jetson_Live_Run.mp4`](Integrated_System_Jetson_Live_Run.mp4) | 0:36 | Unedited screen recording of `embedded_sg6/run.py` on the Jetson Orin Nano with the USB camera: NORMAL, then eyes closed and yawns, then DROWSINESS ALERT |
 | [`SG1_Face_Landmarks_Demo.mp4`](SG1_Face_Landmarks_Demo.mp4) | 2:18 | SG-1: face, eye and mouth landmarks, head pose, failure cases, latency |
 | [`SG2_Eye_State_Demo.mp4`](SG2_Eye_State_Demo.mp4) | 1:48 | SG-2: eye state and blinks on a held-out Eyeblink8 test video and on mock streams |

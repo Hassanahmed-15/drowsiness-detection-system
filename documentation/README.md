@@ -2,7 +2,7 @@
 
 | Item | File |
 |---|---|
-| System Engineering Document (latest version) | [`system_engineering/CS477_OEL_System_Engineering_Group_D1.pdf`](system_engineering/CS477_OEL_System_Engineering_Group_D1.pdf) (editable: [`.docx`](system_engineering/CS477_OEL_System_Engineering_Group_D1.docx)) |
+| System Engineering Document (latest version) | [`system_engineering/CS477_OEL_System_Engineering_Group_D1.pdf`](system_engineering/CS477_OEL_System_Engineering_Group_D1.pdf) |
 | LED + buzzer alarm: circuit, wiring, settings, tests | [`hardware/LED_BUZZER_ALARM.md`](hardware/LED_BUZZER_ALARM.md) |
 | Jetson GPU, frame rate, head-down / head-tilt alarms, latency | [`../embedded_sg6/HARDWARE_AND_GPU.md`](../embedded_sg6/HARDWARE_AND_GPU.md) |
 | Jetson installation and running guide | [`../embedded_sg6/JETSON_DEPLOYMENT.md`](../embedded_sg6/JETSON_DEPLOYMENT.md) |

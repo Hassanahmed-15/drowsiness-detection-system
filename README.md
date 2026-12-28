@@ -21,7 +21,7 @@ Camera -> SG-1 face + landmarks -> SG-2 eye state  -> SG-4 30 s window -> SG-5 d
 | 1 | System Engineering Document | [`documentation/system_engineering/`](documentation/system_engineering/) |
 | 2 | Face-off presentation (PPT) | Attached to the [v1.0-final release](https://github.com/Hassanahmed-15/drowsiness-detection-system/releases/tag/v1.0-final) when added |
 | 3 | Sub-group demo videos | [`demo_videos/`](demo_videos/) (SG1 to SG6), also attached to the release |
-| 4 | Complete end-to-end demo video | [`demo_videos/Complete_End_to_End_Demo.mp4`](demo_videos/Complete_End_to_End_Demo.mp4) (5.5 min walkthrough) and the raw [Jetson live run](demo_videos/Integrated_System_Jetson_Live_Run.mp4) |
+| 4 | Complete end-to-end demo video | [`demo_videos/Complete_End_to_End_Demo.mp4`](demo_videos/Complete_End_to_End_Demo.mp4) (live run on the Jetson, all alerts) and the raw [Jetson live run](demo_videos/Integrated_System_Jetson_Live_Run.mp4); project presentation: [`demo_videos/presentation.mp4`](demo_videos/presentation.mp4) (5.5 min walkthrough) |
 | 5 | Sub-group source code | [`module_sg1/`](module_sg1/) to [`module_sg5/`](module_sg5/), [`embedded_sg6/`](embedded_sg6/) |
 | 6 | Complete integrated source code | [`embedded_sg6/`](embedded_sg6/) (see [`integration/`](integration/)) |
 | 7 | GitHub release | Tag [`v1.0-final`](https://github.com/Hassanahmed-15/drowsiness-detection-system/releases/tag/v1.0-final) |
@@ -44,7 +44,7 @@ Schematics: [bench alarm circuit](documentation/figures/fig_led_buzzer_circuit.p
 | [`datasets/`](datasets/) | all | Dataset download scripts (raw data is not committed) |
 | [`evaluation/`](evaluation/) | all | Test results of the final build |
 | [`documentation/`](documentation/) | all | System engineering document, hardware wiring, figures, meeting notes |
-| [`demo_videos/`](demo_videos/) | all | Sub-group demos and the end-to-end walkthrough |
+| [`demo_videos/`](demo_videos/) | all | Sub-group demos, the end-to-end demo and the project presentation |
 
 Each sub-group's folder has its own README with set-up, interface and results.
 
